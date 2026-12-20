@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>رادار النماذج الفنية التفاعلي | فرز وتحليل</title>
+    <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --bg-card: #1e293b;
+            --bg-hover: #334155;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent: #0ea5e9;
+            --green: #10b981;
+            --red: #ef4444;
+            --purple: #a855f7;
+            --border: #334155;
+        }
+        * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+        body { margin: 0; background-color: var(--bg-dark); color: var(--text-main); padding: 16px; }
+        .container { max-width: 1240px; margin: 0 auto; }
+
+        /* الترويسة */
+        header {
+            display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+            background: var(--bg-card); padding: 16px 20px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 18px;
+        }
+        header h1 { margin: 0; font-size: 1.35rem; color: var(--accent); }
+        .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        input, select, button {
+            background: var(--bg-dark); color: var(--text-main); border: 1px solid var(--border);
+            padding: 9px 12px; border-radius: 8px; font-size: 0.9rem;
+        }
+        button { background: var(--accent); color: #fff; border: none; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        button:hover { opacity: 0.9; }
+        button.secondary { background: #334155; }
+
+        /* شريط الفرز */
+        .screener-controls {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px;
+        }
+        .table-wrapper {
+            background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border); overflow-x: auto; margin-bottom: 22px;
+        }
+        table { width: 100%; border-collapse: collapse; text-align: right; }
+        th, td { padding: 12px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+        th { background: rgba(15, 23, 42, 0.7); color: var(--text-muted); font-size: 0.85rem; }
+        tr { cursor: pointer; transition: background 0.15s; }
+        tr:hover, tr.active { background: var(--bg-hover); }
+        .up { color: var(--green); font-weight: bold; }
+        .down { color: var(--red); font-weight: bold; }
+        .badge { padding: 4px 8px; border-radius: 6px; font-size: 0.8rem; background: rgba(14, 165, 233, 0.15); color: var(--accent); }
+        .pat-badge { padding: 4px 10px; border-radius: 6px; font-size: 0.82rem; font-weight: bold; display: inline-block; }
+        .pat-bull { background: rgba(16, 185, 129, 0.2); color: var(--green); }
+        .pat-bear { background: rgba(239, 68, 68, 0.2); color: var(--red); }
+
+        /* لوحة الشارت */
+        .dashboard { background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border); padding: 16px; }
+        .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px; }
+        .chart-title { font-size: 1.2rem; font-weight: bold; }
+        .tf-buttons { display: flex; gap: 6px; }
+        .tf-btn { padding: 6px 14px; background: var(--bg-dark); border: 1px solid var(--border); color: var(--text-muted); }
+        .tf-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+        /* بطاقة إدارة المخاطر للنموذج */
+        .risk-panel {
+            display: flex; flex-wrap: wrap; gap: 16px; align-items: center;
+            background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border);
+            padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; font-size: 0.92rem;
+        }
+        .risk-item span { color: var(--text-muted); font-size: 0.82rem; display: block; }
+        .risk-item strong { font-size: 1.05rem; }
+
+        .indicator-label { font-size: 0.8rem; color: var(--text-muted); margin: 10px 0 4px; }
+        #price-chart { width: 100%; height: 360px; }
+        #rsi-chart { width: 100%; height: 110px; }
+        #macd-chart { width: 100%; height: 110px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- الترويسة -->
+    <header>
+        <div>
+            <h1>🎯 رادار النماذج الفنية التفاعلي</h1>
+            <small style="color: var(--text-muted);">اكتشاف تلقائي للنماذج الكلاسيكية ورسم خط العنق والهدف ووقف الخسارة</small>
+        </div>
+        <div class="header-actions">
+            <button class="secondary" onclick="regenerateAllMarket()">🔄 تحديث بيانات السوق</button>
+            <input type="password" id="apiKeyInput" placeholder="مفتاح Finnhub API (اختياري)">
+            <button onclick="saveApiKey()">حفظ</button>
+        </div>
+    </header>
+
+    <!-- أدوات الفرز -->
+    <div class="screener-controls">
+        <input type="text" id="searchInput" placeholder="ابحث بالرمز أو الاسم (AAPL, 2222)..." oninput="renderTable()">
+        <select id="marketFilter" onchange="renderTable()">
+            <option value="ALL">كل الأسواق</option>
+            <option value="SA">السوق السعودي (تاسي)</option>
+            <option value="US">السوق الأمريكي (US)</option>
+        </select>
+        <select id="patternFilter" onchange="renderTable()">
+            <option value="ALL">كل الأسهم</option>
+            <option value="HAS_PATTERN">الأسهم ذات النماذج الفنية فقط ⭐</option>
+            <option value="BULLISH">نماذج إيجابية صاعدة 🟢</option>
+            <option value="BEARISH">نماذج سلبية هابطة 🔴</option>
+        </select>
+        <select id="rsiFilter" onchange="renderTable()">
+            <option value="ALL">كل حالات RSI</option>
+            <option value="OVERSOLD">تشبع بيعي (RSI &lt; 30)</option>
+            <option value="OVERBOUGHT">تشبع شرائي (RSI &gt; 70)</option>
+        </select>
+    </div>
+
+    <!-- جدول فرز الأسهم -->
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>الرمز</th>
+                    <th>الشركة</th>
+                    <th>السوق</th>
+                    <th>السعر</th>
+                    <th>التغير %</th>
+                    <th>RSI (14)</th>
+                    <th>النموذج المكتشف</th>
+                    <th>الدخول / الهدف / الوقف</th>
+                </tr>
+            </thead>
+            <tbody id="stocksTableBody"></tbody>
+        </table>
+    </div>
+
+    <!-- لوحة الشارت والتحليل -->
+    <div class="dashboard">
+        <div class="chart-header">
+            <div class="chart-title" id="selectedStockTitle">اختر سهماً لعرض التحليل</div>
+            <div class="tf-buttons">
+                <button class="tf-btn active" id="btn-1d" onclick="setTimeframe('1d')">يومي (1D)</button>
+                <button class="tf-btn" id="btn-1wk" onclick="setTimeframe('1wk')">أسبوعي (1W)</button>
+            </div>
+        </div>
+
+        <!-- شريط تفاصيل النموذج وإدارة المخاطر -->
+        <div class="risk-panel" id="riskPanel" style="display: none;"></div>
+
+        <div class="indicator-label">الشموع اليابانية + القمم والقيعان (P/T) + خطوط الدخول والهدف والوقف</div>
+        <div id="price-chart"></div>
+
+        <div class="indicator-label">مؤشر القوة النسبية RSI (14)</div>
+        <div id="rsi-chart"></div>
+
+        <div class="indicator-label">مؤشر الماكد MACD (12, 26, 9)</div>
+        <div id="macd-chart"></div>
+    </div>
+</div>
+
+<script>
+// =========================================================================
+// 1. ملف القواعد الفنية المدمج (نفس قواعد JSON الخاصة بك تماماً)
+// =========================================================================
+const PATTERN_CONFIG = {
+  "timeframes": {
+    "1d": { "label_ar": "يومي", "pivot_order": 5, "tolerance_multiplier": 1.0, "min_pattern_bars": 15, "max_pattern_bars": 120 },
+    "1wk": { "label_ar": "أسبوعي", "pivot_order": 4, "tolerance_multiplier": 1.5, "min_pattern_bars": 10, "max_pattern_bars": 80 }
+  },
+  "patterns": [
+    {
+      "id": "inv_head_and_shoulders", "name_ar": "الرأس والكتفين الإيجابي (المقلوب)", "direction": "bullish", "sequence": "TPTPT",
+      "base_rules": { "max_shoulder_diff_pct": 0.035, "min_head_depth_pct": 0.04 }
+    },
+    {
+      "id": "head_and_shoulders", "name_ar": "الرأس والكتفين السلبي", "direction": "bearish", "sequence": "PTPTP",
+      "base_rules": { "max_shoulder_diff_pct": 0.035, "min_head_height_pct": 0.04 }
+    },
+    {
+      "id": "double_bottom", "name_ar": "القاع المزدوج (W)", "direction": "bullish", "sequence": "TPT",
+      "base_rules": { "max_bottoms_diff_pct": 0.025, "min_middle_peak_height_pct": 0.05 }
+    },
+    {
+      "id": "double_top", "name_ar": "القمة المزدوجة (M)", "direction": "bearish", "sequence": "PTP",
+      "base_rules": { "max_tops_diff_pct": 0.025, "min_middle_trough_depth_pct": 0.05 }
+    },
+    {
+      "id": "cup_and_handle", "name_ar": "الكوب والعروة", "direction": "bullish", "sequence": "PTPT",
+      "base_rules": { "max_rim_diff_pct": 0.03, "min_cup_depth_pct": 0.10, "max_handle_retrace_ratio": 0.38 }
+    },
+    {
+      "id": "ascending_triangle", "name_ar": "المثلث الصاعد", "direction": "bullish", "sequence": "PTPT",
+      "base_rules": { "max_resistance_diff_pct": 0.015, "min_higher_low_step_pct": 0.025 }
+    },
+    {
+      "id": "falling_wedge", "name_ar": "الوتد الهابط", "direction": "bullish", "sequence": "PTPT",
+      "base_rules": {}
+    },
+    {
+      "id": "bullish_flag", "name_ar": "العلم الصاعد", "direction": "bullish", "sequence": "PTPT",
+      "base_rules": { "max_flag_retrace_ratio": 0.38 }
+    }
+  ]
+};
+
+// قائمة الأسهم الافتراضية
+const BASE_STOCKS = [
+    { symbol: '2222.SR', name: 'أرامكو السعودية', market: 'SA', basePrice: 27.80, presetPattern: 'double_bottom' },
+    { symbol: '1120.SR', name: 'مصرف الراجحي', market: 'SA', basePrice: 88.50, presetPattern: 'inv_head_and_shoulders' },
+    { symbol: '2010.SR', name: 'سابك', market: 'SA', basePrice: 71.20, presetPattern: 'double_top' },
+    { symbol: '7010.SR', name: 'اس تي سي (STC)', market: 'SA', basePrice: 41.50, presetPattern: 'ascending_triangle' },
+    { symbol: 'AAPL', name: 'Apple Inc.', market: 'US', basePrice: 228.50, presetPattern: 'cup_and_handle' },
+    { symbol: 'NVDA', name: 'NVIDIA Corp.', market: 'US', basePrice: 138.20, presetPattern: 'bullish_flag' },
+    { symbol: 'TSLA', name: 'Tesla Inc.', market: 'US', basePrice: 245.10, presetPattern: 'head_and_shoulders' },
+    { symbol: 'MSFT', name: 'Microsoft Corp.', market: 'US', basePrice: 425.00, presetPattern: 'falling_wedge' }
+];
+
+let stocksData = [];
+let currentTimeframe = '1d';
+let selectedSymbol = '2222.SR';
+let priceChart, candleSeries, rsiChart, rsiSeries, macdChart, macdLineSeries, signalLineSeries, macdHistSeries;
+let activePriceLines = [];
+
+// حفظ المفتاح
+document.getElementById('apiKeyInput').value = localStorage.getItem('finnhub_key') || '';
+function saveApiKey() {
+    localStorage.setItem('finnhub_key', document.getElementById('apiKeyInput').value.trim());
+    alert('تم حفظ مفتاح Finnhub API في متصفحك!');
+    regenerateAllMarket();
+}
+
+// =========================================================================
+// 2. محرك استخراج القمم والقيعان (Pivots) واكتشاف النماذج الفنية
+// =========================================================================
+function findPivots(candles, order) {
+    let raw = [];
+    for (let i = order; i < candles.length - order; i++) {
+        let isHigh = true, isLow = true;
+        for (let j = i - order; j <= i + order; j++) {
+            if (candles[j].high > candles[i].high) isHigh = false;
+            if (candles[j].low < candles[i].low) isLow = false;
+        }
+        if (isHigh) raw.push({ type: 'P', idx: i, time: candles[i].time, price: candles[i].high });
+        else if (isLow) raw.push({ type: 'T', idx: i, time: candles[i].time, price: candles[i].low });
+    }
+    // ضمان التناوب بين P و T
+    let pivots = [];
+    for (let p of raw) {
+        if (pivots.length === 0) pivots.push(p);
+        else if (pivots[pivots.length - 1].type === p.type) {
+            let last = pivots[pivots.length - 1];
+            if (p.type === 'P' && p.price > last.price) pivots[pivots.length - 1] = p;
+            if (p.type === 'T' && p.price < last.price) pivots[pivots.length - 1] = p;
+        } else {
+            pivots.push(p);
+        }
+    }
+    return pivots;
+}
+
+function detectPatterns(candles, timeframeKey) {
+    const tf = PATTERN_CONFIG.timeframes[timeframeKey];
+    const pivots = findPivots(candles, tf.pivot_order);
+    const closeNow = candles[candles.length - 1].close;
+    const tol = tf.tolerance_multiplier;
+    let found = [];
+
+    for (let pat of PATTERN_CONFIG.patterns) {
+        const n = pat.sequence.length;
+        if (pivots.length < n) continue;
+
+        const sub = pivots.slice(-n);
+        const actualSeq = sub.map(p => p.type).join('');
+        if (actualSeq !== pat.sequence) continue;
+
+        const span = sub[sub.length - 1].idx - sub[0].idx;
+        if (span < tf.min_pattern_bars || span > tf.max_pattern_bars) continue;
+
+        const r = pat.base_rules;
+        let entry = null, target = null, stop = null;
+
+        if (pat.id === 'double_bottom') {
+            const [t1, p1, t2] = sub.map(x => x.price);
+            if (Math.abs(t1 - t2) / t1 <= r.max_bottoms_diff_pct * tol && (p1 - Math.min(t1, t2)) / Math.min(t1, t2) >= r.min_middle_peak_height_pct) {
+                entry = p1; target = p1 + (p1 - Math.min(t1, t2)); stop = t2;
+            }
+        } else if (pat.id === 'double_top') {
+            const [p1, t1, p2] = sub.map(x => x.price);
+            if (Math.abs(p1 - p2) / p1 <= r.max_tops_diff_pct * tol && (Math.max(p1, p2) - t1) / Math.max(p1, p2) >= r.min_middle_trough_depth_pct) {
+                entry = t1; target = t1 - (Math.max(p1, p2) - t1); stop = p2;
+            }
+        } else if (pat.id === 'inv_head_and_shoulders') {
+            const [t1, p1, t2, p2, t3] = sub.map(x => x.price);
+            const neck = Math.max(p1, p2);
+            if (t2 < t1 && t2 < t3 && Math.abs(t1 - t3) / t1 <= r.max_shoulder_diff_pct * tol && (neck - t2) / neck >= r.min_head_depth_pct) {
+                entry = neck; target = neck + (neck - t2); stop = t3;
+            }
+        } else if (pat.id === 'head_and_shoulders') {
+            const [p1, t1, p2, t2, p3] = sub.map(x => x.price);
+            const neck = Math.min(t1, t2);
+            if (p2 > p1 && p2 > p3 && Math.abs(p1 - p3) / p1 <= r.max_shoulder_diff_pct * tol && (p2 - neck) / neck >= r.min_head_height_pct) {
+                entry = neck; target = neck - (p2 - neck); stop = p3;
+            }
+        } else if (pat.sequence === 'PTPT') {
+            const [p1, t1, p2, t2] = sub.map(x => x.price);
+            if (pat.id === 'ascending_triangle') {
+                if (Math.abs(p1 - p2) / p1 <= r.max_resistance_diff_pct * tol && (t2 - t1) / t1 >= r.min_higher_low_step_pct) {
+                    entry = Math.max(p1, p2); target = entry + (entry - t1); stop = t2;
+                }
+            } else if (pat.id === 'cup_and_handle') {
+                const retrace = (p2 - t2) / (p2 - t1);
+                if (Math.abs(p1 - p2) / p1 <= r.max_rim_diff_pct * tol && (Math.max(p1, p2) - t1) / Math.max(p1, p2) >= r.min_cup_depth_pct && retrace <= r.max_handle_retrace_ratio) {
+                    entry = Math.max(p1, p2); target = entry + (entry - t1); stop = t2;
+                }
+            } else if (pat.id === 'falling_wedge') {
+                if (p2 < p1 && t2 < t1 && (p1 - p2) > (t1 - t2)) {
+                    entry = closeNow; target = closeNow + (p1 - t1); stop = t2;
+                }
+            } else if (pat.id === 'bullish_flag') {
+                const retrace = (p1 - t2) / (p1 - t1);
+                if (p2 < p1 && t2 > t1 && retrace > 0 && retrace <= r.max_flag_retrace_ratio) {
+                    entry = closeNow; target = closeNow + (p1 - t1); stop = t2;
+                }
+            }
+        }
+
+        if (entry !== null) {
+            found.push({
+                id: pat.id,
+                name_ar: pat.name_ar,
+                direction: pat.direction,
+                entry: +entry.toFixed(2),
+                target: +target.toFixed(2),
+                stop_loss: +stop.toFixed(2),
+                pivots: sub,
+                confirmed: pat.direction === 'bullish' ? closeNow >= entry : closeNow <= entry
+            });
+        }
+    }
+    return found;
+}
+
+// =========================================================================
+// 3. توليد شموع واقعية تحتوي على نماذج فنية حقيقية للعرض والتجربة
+// =========================================================================
+function generatePatternCandles(basePrice, patternType, timeframeKey) {
+    const stepDays = timeframeKey === '1wk' ? 7 : 1;
+    let candles = [];
+    let date = new Date();
+    date.setDate(date.getDate() - (95 * stepDays));
+
+    // مسار سعري مخصص يشكّل النموذج بدقة ليتمكن المحرك من اكتشافه ورسمه
+    let waypoints = [];
+    if (patternType === 'double_bottom') {
+        waypoints = [1.08, 0.92, 1.02, 0.925, 1.03]; // T1, P1, T2 -> اختراق
+    } else if (patternType === 'inv_head_and_shoulders') {
+        waypoints = [1.08, 0.95, 1.02, 0.88, 1.025, 0.955, 1.03]; // T1, P1, T2(رأس), P2, T3
+    } else if (patternType === 'double_top') {
+        waypoints = [0.92, 1.08, 0.98, 1.075, 0.97]; // P1, T1, P2 -> كسر
+    } else if (patternType === 'head_and_shoulders') {
+        waypoints = [0.92, 1.05, 0.98, 1.12, 0.975, 1.045, 0.97]; // P1, T1, P2(رأس), T2, P3
+    } else if (patternType === 'cup_and_handle') {
+        waypoints = [0.95, 1.10, 0.94, 1.095, 1.04, 1.105]; // P1, T1(كوب), P2, T2(عروة)
+    } else if (patternType === 'ascending_triangle') {
+        waypoints = [0.94, 1.06, 0.97, 1.062, 1.01, 1.065]; // قمم متساوية وقيعان صاعدة
+    } else if (patternType === 'falling_wedge') {
+        waypoints = [0.95, 1.12, 1.02, 1.08, 0.99, 1.05]; // قمم هابطة وقيعان هابطة متقاربة
+    } else {
+        waypoints = [0.90, 1.12, 1.06, 1.10, 1.07, 1.13]; // علم صاعد
+    }
+
+    const totalBars = 75;
+    const segLen = Math.floor(totalBars / (waypoints.length - 1));
+    let barIdx = 0;
+
+    for (let s = 0; s < waypoints.length - 1; s++) {
+        const startP = basePrice * waypoints[s];
+        const endP = basePrice * waypoints[s + 1];
+        for (let k = 0; k < segLen; k++) {
+            date.setDate(date.getDate() + stepDays);
+            const ratio = k / segLen;
+            const noise = (Math.random() - 0.5) * 0.008 * basePrice;
+            const close = startP + (endP - startP) * ratio + noise;
+            const open = barIdx === 0 ? startP : candles[barIdx - 1].close;
+            const high = Math.max(open, close) * (1 + Math.random() * 0.006);
+            const low = Math.min(open, close) * (1 - Math.random() * 0.006);
+            candles.push({
+                time: date.toISOString().split('T')[0],
+                open: +open.toFixed(2), high: +high.toFixed(2), low: +low.toFixed(2), close: +close.toFixed(2)
+            });
+            barIdx++;
+        }
+    }
+    return candles;
+}
+
+// =========================================================================
+// 4. حساب المؤشرات الفنية (RSI & MACD)
+// =========================================================================
+function calculateRSI(closes, period = 14) {
+    let res = [];
+    for (let i = period; i < closes.length; i++) {
+        let gains = 0, losses = 0;
+        for (let j = i - period + 1; j <= i; j++) {
+            let d = closes[j].value - closes[j - 1].value;
+            if (d >= 0) gains += d; else losses -= d;
+        }
+        let rs = losses === 0 ? 100 : gains / losses;
+        res.push({ time: closes[i].time, value: 100 - (100 / (1 + rs)) });
+    }
+    return res;
+}
+
+function calculateEMA(data, period) {
+    const k = 2 / (period + 1);
+    let ema = [data[0].value];
+    for (let i = 1; i < data.length; i++) ema.push(data[i].value * k + ema[i - 1] * (1 - k));
+    return ema;
+}
+
+function calculateMACD(closes) {
+    const ema12 = calculateEMA(closes, 12);
+    const ema26 = calculateEMA(closes, 26);
+    let macdLine = closes.map((c, i) => ({ time: c.time, value: ema12[i] - ema26[i] }));
+    const sig = calculateEMA(macdLine, 9);
+    let signalLine = closes.map((c, i) => ({ time: c.time, value: sig[i] }));
+    let hist = closes.map((c, i) => {
+        const v = macdLine[i].value - signalLine[i].value;
+        return { time: c.time, value: v, color: v >= 0 ? '#10b981' : '#ef4444' };
+    });
+    return { macdLine, signalLine, hist };
+}
+
+// =========================================================================
+// 5. بناء البيانات وتحديث الجدول والشارت
+// =========================================================================
+async function buildMarketData() {
+    const apiKey = localStorage.getItem('finnhub_key');
+    const patternsPool = PATTERN_CONFIG.patterns.map(p => p.id);
+    stocksData = [];
+
+    for (let i = 0; i < BASE_STOCKS.length; i++) {
+        const item = BASE_STOCKS[i];
+        let candles = [];
+
+        // محاولة جلب بيانات حية إذا وضع المستخدم مفتاح Finnhub
+        if (apiKey && item.market === 'US') {
+            try {
+                const resType = currentTimeframe === '1wk' ? 'W' : 'D';
+                const to = Math.floor(Date.now() / 1000);
+                const from = to - (currentTimeframe === '1wk' ? 500 : 140) * 86400;
+                const resp = await fetch(`https://finnhub.io/api/v1/stock/candle?symbol=${item.symbol}&resolution=${resType}&from=${from}&to=${to}&token=${apiKey}`);
+                const d = await resp.json();
+                if (d.s === 'ok') {
+                    for (let k = 0; k < d.t.length; k++) {
+                        candles.push({
+                            time: new Date(d.t[k] * 1000).toISOString().split('T')[0],
+                            open: d.o[k], high: d.h[k], low: d.l[k], close: d.c[k]
+                        });
+                    }
+                }
+            } catch (e) {}
+        }
+
+        if (candles.length === 0) {
+            const patToUse = item.presetPattern || patternsPool[i % patternsPool.length];
+            candles = generatePatternCandles(item.basePrice, patToUse, currentTimeframe);
+        }
+
+        const closes = candles.map(c => ({ time: c.time, value: c.close }));
+        const rsiArr = calculateRSI(closes);
+        const lastRsi = rsiArr.length ? rsiArr[rsiArr.length - 1].value : 50;
+        const lastClose = candles[candles.length - 1].close;
+        const prevClose = candles[candles.length - 2].close;
+        const change = ((lastClose - prevClose) / prevClose) * 100;
+
+        // تشغيل محرك اكتشاف النماذج الفنية
+        const patterns = detectPatterns(candles, currentTimeframe);
+
+        stocksData.push({
+            ...item,
+            price: lastClose,
+            change: +change.toFixed(2),
+            rsi: +lastRsi.toFixed(1),
+            candles,
+            patterns
+        });
+    }
+}
+
+function renderTable() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    const mkt = document.getElementById('marketFilter').value;
+    const patF = document.getElementById('patternFilter').value;
+    const rsiF = document.getElementById('rsiFilter').value;
+    const tbody = document.getElementById('stocksTableBody');
+    tbody.innerHTML = '';
+
+    const filtered = stocksData.filter(s => {
+        const matchText = s.symbol.toLowerCase().includes(q) || s.name.toLowerCase().includes(q);
+        const matchMkt = mkt === 'ALL' || s.market === mkt;
+        const hasPat = s.patterns.length > 0;
+        let matchPat = true;
+        if (patF === 'HAS_PATTERN') matchPat = hasPat;
+        if (patF === 'BULLISH') matchPat = hasPat && s.patterns[0].direction === 'bullish';
+        if (patF === 'BEARISH') matchPat = hasPat && s.patterns[0].direction === 'bearish';
+
+        let matchRsi = true;
+        if (rsiF === 'OVERSOLD') matchRsi = s.rsi < 30;
+        if (rsiF === 'OVERBOUGHT') matchRsi = s.rsi > 70;
+
+        return matchText && matchMkt && matchPat && matchRsi;
+    });
+
+    filtered.forEach(stock => {
+        const tr = document.createElement('tr');
+        if (stock.symbol === selectedSymbol) tr.classList.add('active');
+        tr.onclick = () => { selectedSymbol = stock.symbol; renderTable(); renderChart(stock); };
+
+        const pat = stock.patterns[0];
+        const patHtml = pat
+            ? `<span class="pat-badge ${pat.direction === 'bullish' ? 'pat-bull' : 'pat-bear'}">${pat.name_ar}</span>`
+            : `<span style="color: var(--text-muted); font-size: 0.85rem;">—</span>`;
+
+        const levelsHtml = pat
+            ? `دخول: <b>${pat.entry}</b> | هدف: <span class="up">${pat.target}</span> | وقف: <span class="down">${pat.stop_loss}</span>`
+            : `—`;
+
+        tr.innerHTML = `
+            <td><strong>${stock.symbol}</strong></td>
+            <td>${stock.name}</td>
+            <td><span class="badge">${stock.market}</span></td>
+            <td>${stock.price}</td>
+            <td class="${stock.change >= 0 ? 'up' : 'down'}">${stock.change >= 0 ? '+' : ''}${stock.change}%</td>
+            <td>${stock.rsi}</td>
+            <td>${patHtml}</td>
+            <td>${levelsHtml}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function initCharts() {
+    const opts = {
+        layout: { background: { color: '#0f172a' }, textColor: '#94a3b8' },
+        grid: { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
+        timeScale: { borderColor: '#334155' },
+        rightPriceScale: { borderColor: '#334155' }
+    };
+    priceChart = LightweightCharts.createChart(document.getElementById('price-chart'), opts);
+    candleSeries = priceChart.addCandlestickSeries({
+        upColor: '#10b981', downColor: '#ef4444', borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#ef4444'
+    });
+
+    rsiChart = LightweightCharts.createChart(document.getElementById('rsi-chart'), opts);
+    rsiSeries = rsiChart.addLineSeries({ color: '#a855f7', lineWidth: 2 });
+
+    macdChart = LightweightCharts.createChart(document.getElementById('macd-chart'), opts);
+    macdHistSeries = macdChart.addHistogramSeries();
+    macdLineSeries = macdChart.addLineSeries({ color: '#0ea5e9', lineWidth: 2 });
+    signalLineSeries = macdChart.addLineSeries({ color: '#f59e0b', lineWidth: 2 });
+}
+
+function renderChart(stock) {
+    if (!stock) return;
+    document.getElementById('selectedStockTitle').innerText = `${stock.name} (${stock.symbol}) — فاصل ${PATTERN_CONFIG.timeframes[currentTimeframe].label_ar}`;
+
+    // مسح الخطوط والعلامات السابقة
+    activePriceLines.forEach(line => candleSeries.removePriceLine(line));
+    activePriceLines = [];
+    candleSeries.setMarkers([]);
+
+    candleSeries.setData(stock.candles);
+
+    const closes = stock.candles.map(c => ({ time: c.time, value: c.close }));
+    rsiSeries.setData(calculateRSI(closes));
+    const macd = calculateMACD(closes);
+    macdLineSeries.setData(macd.macdLine);
+    signalLineSeries.setData(macd.signalLine);
+    macdHistSeries.setData(macd.hist);
+
+    const riskPanel = document.getElementById('riskPanel');
+    if (stock.patterns.length > 0) {
+        const p = stock.patterns[0];
+        riskPanel.style.display = 'flex';
+        riskPanel.innerHTML = `
+            <div class="risk-item"><span>النموذج المكتشف</span><strong style="color:${p.direction === 'bullish' ? '#10b981' : '#ef4444'}">${p.name_ar}</strong></div>
+            <div class="risk-item"><span>نقطة الدخول (خط العنق)</span><strong style="color:#0ea5e9">${p.entry}</strong></div>
+            <div class="risk-item"><span>الهدف السعري المتوقع</span><strong style="color:#10b981">${p.target}</strong></div>
+            <div class="risk-item"><span>وقف الخسارة</span><strong style="color:#ef4444">${p.stop_loss}</strong></div>
+        `;
+
+        // 1. رسم خطوط الدخول (خط العنق) والهدف ووقف الخسارة على الشارت
+        activePriceLines.push(candleSeries.createPriceLine({
+            price: p.entry, color: '#0ea5e9', lineWidth: 2, lineStyle: 0, title: 'خط العنق / الدخول'
+        }));
+        activePriceLines.push(candleSeries.createPriceLine({
+            price: p.target, color: '#10b981', lineWidth: 2, lineStyle: 2, title: 'الهدف السعري'
+        }));
+        activePriceLines.push(candleSeries.createPriceLine({
+            price: p.stop_loss, color: '#ef4444', lineWidth: 2, lineStyle: 2, title: 'وقف الخسارة'
+        }));
+
+        // 2. وضع علامات القمم (P) والقيعان (T) المكونة للنموذج على الشموع
+        const markers = p.pivots.map((pv, index) => ({
+            time: pv.time,
+            position: pv.type === 'P' ? 'aboveBar' : 'belowBar',
+            color: pv.type === 'P' ? '#f59e0b' : '#38bdf8',
+            shape: pv.type === 'P' ? 'arrowDown' : 'arrowUp',
+            text: `${pv.type}${Math.floor(index / 2) + 1}`
+        }));
+        candleSeries.setMarkers(markers);
+    } else {
+        riskPanel.style.display = 'none';
+    }
+
+    priceChart.timeScale().fitContent();
+    rsiChart.timeScale().fitContent();
+    macdChart.timeScale().fitContent();
+}
+
+async function setTimeframe(tf) {
+    currentTimeframe = tf;
+    document.getElementById('btn-1d').classList.toggle('active', tf === '1d');
+    document.getElementById('btn-1wk').classList.toggle('active', tf === '1wk');
+    await regenerateAllMarket();
+}
+
+async function regenerateAllMarket() {
+    // تدوير النماذج عشوائياً عند التحديث اليدوي لاختبار كافة الحالات
+    const pool = PATTERN_CONFIG.patterns.map(p => p.id);
+    BASE_STOCKS.forEach(s => {
+        s.presetPattern = pool[Math.floor(Math.random() * pool.length)];
+    });
+    await buildMarketData();
+    renderTable();
+    renderChart(stocksData.find(s => s.symbol === selectedSymbol) || stocksData[0]);
+}
+
+// التشغيل الأولي
+(async () => {
+    initCharts();
+    await buildMarketData();
+    renderTable();
+    renderChart(stocksData[0]);
+})();
+</script>
+</body>
+</html>
