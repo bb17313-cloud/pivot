@@ -3,14 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>الرادار الشامل لجميع الأسواق | السعودي والأمريكي والعملات والمؤشرات</title>
+    <title>التحليل الفني ومناطق العرض والطلب | جميع الأسواق</title>
     <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
-    <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
     <style>
         :root {
             --bg-dark: #0f172a;
             --bg-card: #1e293b;
-            --bg-hover: #334155;
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
             --accent: #0ea5e9;
@@ -21,66 +19,50 @@
         }
         * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
         body { margin: 0; background-color: var(--bg-dark); color: var(--text-main); padding: 14px; }
-        .container { max-width: 1320px; margin: 0 auto; }
+        .container { max-width: 1280px; margin: 0 auto; }
 
-        header {
-            display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
-            background: var(--bg-card); padding: 14px 18px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 14px;
+        .search-card {
+            background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+            padding: 14px; margin-bottom: 16px;
         }
-        header h1 { margin: 0; font-size: 1.25rem; color: var(--accent); }
-
-        /* شريط البحث الموحد الشامل لجميع الأسواق */
-        .universal-search-box {
-            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-            border: 1px solid var(--accent); border-radius: 12px; padding: 14px; margin-bottom: 16px;
-        }
-        .universal-search-row {
+        .search-row {
             display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
         }
         input, select {
             background: #0f172a; color: var(--text-main); border: 1px solid var(--border);
-            padding: 11px 14px; border-radius: 8px; font-size: 0.95rem; flex: 1; min-width: 180px;
+            padding: 11px 14px; border-radius: 8px; font-size: 0.95rem; flex: 1; min-width: 170px;
         }
         input:focus, select:focus { outline: none; border-color: var(--accent); }
         button.action-btn {
-            background: var(--accent); color: #fff; border: none; padding: 11px 18px;
-            border-radius: 8px; font-weight: bold; cursor: pointer; white-space: nowrap; font-size: 0.92rem;
+            background: var(--accent); color: #fff; border: none; padding: 11px 20px;
+            border-radius: 8px; font-weight: bold; cursor: pointer; white-space: nowrap; font-size: 0.95rem;
         }
         button.action-btn:hover { opacity: 0.92; }
 
-        .main-tabs { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
-        .tab-btn {
-            background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border);
-            padding: 10px 18px; border-radius: 10px; font-size: 0.92rem; font-weight: bold; cursor: pointer; transition: 0.2s;
+        .ext-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .ext-links a {
+            color: var(--accent); text-decoration: none; font-size: 0.82rem;
+            background: rgba(14, 165, 233, 0.12); padding: 5px 11px; border-radius: 6px; border: 1px solid rgba(14, 165, 233, 0.3);
         }
-        .tab-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-
-        .tab-content { display: none; }
-        .tab-content.active { display: block; }
 
         .card {
             background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border);
             padding: 14px; margin-bottom: 16px; overflow: hidden;
         }
-        .card-title { font-size: 1rem; font-weight: bold; margin-bottom: 10px; color: var(--text-main); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-        
-        .badge { padding: 4px 10px; border-radius: 6px; font-size: 0.8rem; background: rgba(14, 165, 233, 0.15); color: var(--accent); }
-        .pat-bull { background: rgba(16, 185, 129, 0.2); color: var(--green); padding: 5px 11px; border-radius: 6px; font-size: 0.85rem; font-weight: bold; }
-        .pat-bear { background: rgba(239, 68, 68, 0.2); color: var(--red); padding: 5px 11px; border-radius: 6px; font-size: 0.85rem; font-weight: bold; }
-
-        .ext-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-        .ext-links a {
-            color: var(--accent); text-decoration: none; font-size: 0.84rem;
-            background: rgba(14, 165, 233, 0.12); padding: 6px 12px; border-radius: 6px; border: 1px solid rgba(14, 165, 233, 0.3);
+        .card-title {
+            font-size: 1.05rem; font-weight: bold; margin-bottom: 12px; color: var(--text-main);
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
         }
-        .ext-links a:hover { background: var(--accent); color: #fff; }
+        .badge { padding: 4px 10px; border-radius: 6px; font-size: 0.82rem; background: rgba(14, 165, 233, 0.15); color: var(--accent); }
+        .pat-bull { background: rgba(16, 185, 129, 0.2); color: var(--green); padding: 5px 12px; border-radius: 6px; font-size: 0.88rem; font-weight: bold; }
+        .pat-bear { background: rgba(239, 68, 68, 0.2); color: var(--red); padding: 5px 12px; border-radius: 6px; font-size: 0.88rem; font-weight: bold; }
 
         .risk-panel {
             display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px;
-            background: rgba(15, 23, 42, 0.9); border: 1px solid var(--border); padding: 12px; border-radius: 10px; margin-bottom: 14px;
+            background: #0f172a; border: 1px solid var(--border); padding: 14px; border-radius: 10px; margin-bottom: 14px;
         }
-        .risk-item span { color: var(--text-muted); font-size: 0.78rem; display: block; margin-bottom: 3px; }
-        .risk-item strong { font-size: 1rem; }
+        .risk-item span { color: var(--text-muted); font-size: 0.8rem; display: block; margin-bottom: 4px; }
+        .risk-item strong { font-size: 1.05rem; }
 
         .mtf-grid {
             display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 14px; margin-bottom: 14px;
@@ -93,245 +75,157 @@
         }
         .mtf-header {
             display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
-            font-size: 0.86rem; font-weight: bold; color: #e2e8f0;
+            font-size: 0.88rem; font-weight: bold; color: #e2e8f0;
         }
-        .mtf-legend { font-size: 0.74rem; color: var(--text-muted); display: flex; gap: 8px; }
-        .mtf-chart-div { width: 100%; height: 290px; }
+        .mtf-legend { font-size: 0.76rem; color: var(--text-muted); display: flex; gap: 8px; }
+        .mtf-chart-div { width: 100%; height: 295px; }
 
-        .table-wrapper { overflow-x: auto; }
-        table { width: 100%; border-collapse: collapse; text-align: right; }
-        th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-        th { background: rgba(15, 23, 42, 0.7); color: var(--text-muted); font-size: 0.84rem; }
-        tr { cursor: pointer; }
-        tr:hover, tr.active { background: var(--bg-hover); }
-        .up { color: var(--green); font-weight: bold; }
-        .down { color: var(--red); font-weight: bold; }
-
-        #tv-live-chart { width: 100%; height: 500px; }
-        #tv-saudi-screener { width: 100%; height: 480px; }
-        #radar-rsi-chart { width: 100%; height: 110px; }
-        #radar-macd-chart { width: 100%; height: 110px; }
+        .ind-label { font-size: 0.82rem; color: var(--text-muted); margin: 10px 0 4px; }
+        #radar-rsi-chart { width: 100%; height: 115px; }
+        #radar-macd-chart { width: 100%; height: 115px; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <header>
-        <div>
-            <h1>📊 الرادار الشامل لجميع الأسواق (أمريكي · سعودي · عملات · مؤشرات)</h1>
-            <small style="color: var(--text-muted);">اكتب أي رمز عالمي أو محلي وسيتم التعرف عليه وتحليل نماذجه ومناطق العرض والطلب فوراً</small>
-        </div>
-        <span class="badge" id="globalStatus">جاهز</span>
-    </header>
-
-    <!-- مربع البحث الموحد المفتوح لأي رمز بدون قيود -->
-    <div class="universal-search-box">
-        <div class="universal-search-row">
-            <input type="text" id="universalInput" placeholder="اكتب أي رمز: سهم أمريكي (SMCI, AMOD, IONQ) · سعودي (1120, TASI) · عملة (BTC, SOL) · مؤشر (SPY, QQQ, NDX)..." onkeydown="if(event.key==='Enter') analyzeAnySymbol()">
-            <select id="marketHint" style="max-width: 190px;">
+    <div class="search-card">
+        <div class="search-row">
+            <input type="text" id="symbolInput" placeholder="اكتب أي رمز: أمريكي (GRRR, SMCI) · سعودي (1120, TASI) · مؤشر (SPY, NDX) · سلعة (GOLD, OIL) · عملة (BTC)..." onkeydown="if(event.key==='Enter') runAnalysis()">
+            <select id="marketSelect" style="max-width: 200px;">
                 <option value="AUTO">تحديد السوق تلقائياً ✨</option>
-                <option value="US">🇺🇸 سهم / مؤشر أمريكي</option>
                 <option value="SA">🇸🇦 السوق السعودي (تداول)</option>
-                <option value="CRYPTO">🪙 عملة رقمية (Crypto)</option>
+                <option value="US">🇺🇸 السوق الأمريكي / المؤشرات</option>
+                <option value="COMMODITY">🛢️ السلع والمعادن (ذهب/نفط/فضة)</option>
+                <option value="CRYPTO">🪙 العملات الرقمية (Crypto)</option>
+                <option value="GLOBAL">🌍 أي سوق عالمي (رمز مباشر)</option>
             </select>
-            <button class="action-btn" onclick="analyzeAnySymbol()">🚀 تحليل شامل + 4 شارتات</button>
+            <button class="action-btn" onclick="runAnalysis()">تحليل</button>
         </div>
-        <div class="ext-links" id="universalLinks"></div>
+        <div class="ext-links" id="externalLinks"></div>
     </div>
 
-    <div class="main-tabs">
-        <button class="tab-btn active" onclick="switchTab('mtf', this)">🎯 التحليل الفني والشارتات الـ 4 (عرض وطلب + نموذج)</button>
-        <button class="tab-btn" onclick="switchTab('tv', this)">📈 الشارت اللحظي التفاعلي (TradingView)</button>
-        <button class="tab-btn" onclick="switchTab('screener', this)">🇸🇦 ماسح السوق السعودي (TADAWUL)</button>
-    </div>
+    <div class="card">
+        <div class="card-title">
+            <span id="mainTitle">📊 أدخل أي رمز في الأعلى لعرض التحليل</span>
+            <span id="patternBadge"></span>
+        </div>
 
-    <!-- ===================================================================== -->
-    <!-- التبويب 1: التحليل الفني + الشارتات الـ 4 + سجل الرموز المحللة        -->
-    <!-- ===================================================================== -->
-    <div id="tab-mtf" class="tab-content active">
-        <div class="card">
-            <div class="card-title">
-                <span id="mtfMainTitle">أدخل أي رمز في الأعلى لعرض التحليل والشارتات الـ 4</span>
-                <span id="mtfPatternBadge"></span>
+        <div class="risk-panel" id="riskPanel" style="display: none;"></div>
+
+        <div class="mtf-grid">
+            <div class="mtf-box">
+                <div class="mtf-header">
+                    <span>🗓️ الشارت الأسبوعي (Weekly) · العرض والطلب</span>
+                    <div class="mtf-legend"><span style="color:#10b981;">■ طلب</span><span style="color:#ef4444;">■ عرض</span><span style="color:#f59e0b;">-- وقف</span></div>
+                </div>
+                <div id="chart-weekly" class="mtf-chart-div"></div>
             </div>
 
-            <div class="risk-panel" id="mtfRiskPanel" style="display: none;"></div>
-
-            <div class="mtf-grid">
-                <div class="mtf-box">
-                    <div class="mtf-header">
-                        <span>🗓️ الشارت الأسبوعي (Weekly) · العرض والطلب</span>
-                        <div class="mtf-legend"><span style="color:#10b981;">■ طلب</span><span style="color:#ef4444;">■ عرض</span><span style="color:#f59e0b;">-- وقف</span></div>
-                    </div>
-                    <div id="chart-weekly" class="mtf-chart-div"></div>
+            <div class="mtf-box">
+                <div class="mtf-header">
+                    <span>📈 الشارت اليومي (Daily) · العرض والطلب</span>
+                    <div class="mtf-legend"><span style="color:#10b981;">■ طلب</span><span style="color:#ef4444;">■ عرض</span><span style="color:#f59e0b;">-- وقف</span></div>
                 </div>
-
-                <div class="mtf-box">
-                    <div class="mtf-header">
-                        <span>📈 الشارت اليومي (Daily) · العرض والطلب</span>
-                        <div class="mtf-legend"><span style="color:#10b981;">■ طلب</span><span style="color:#ef4444;">■ عرض</span><span style="color:#f59e0b;">-- وقف</span></div>
-                    </div>
-                    <div id="chart-daily" class="mtf-chart-div"></div>
-                </div>
-
-                <div class="mtf-box">
-                    <div class="mtf-header">
-                        <span>⏱️ شارت الساعتين (2H) · العرض والطلب</span>
-                        <div class="mtf-legend"><span style="color:#10b981;">■ طلب</span><span style="color:#ef4444;">■ عرض</span><span style="color:#f59e0b;">-- وقف</span></div>
-                    </div>
-                    <div id="chart-2h" class="mtf-chart-div"></div>
-                </div>
-
-                <div class="mtf-box">
-                    <div class="mtf-header">
-                        <span>🕒 شارت 15 دقيقة (15m) · العرض والطلب والوقف</span>
-                        <div class="mtf-legend"><span style="color:#10b981;">■ طلب</span><span style="color:#ef4444;">■ عرض</span><span style="color:#f59e0b;">-- وقف</span></div>
-                    </div>
-                    <div id="chart-15m" class="mtf-chart-div"></div>
-                </div>
+                <div id="chart-daily" class="mtf-chart-div"></div>
             </div>
 
-            <div style="font-size: 0.8rem; color: var(--text-muted); margin: 8px 0 4px;">مؤشر القوة النسبية RSI (14)</div>
-            <div id="radar-rsi-chart"></div>
-            <div style="font-size: 0.8rem; color: var(--text-muted); margin: 8px 0 4px;">مؤشر الماكد MACD (12, 26, 9)</div>
-            <div id="radar-macd-chart"></div>
-        </div>
+            <div class="mtf-box">
+                <div class="mtf-header">
+                    <span>⏱️ شارت الساعتين (2H) · العرض والطلب</span>
+                    <div class="mtf-legend"><span style="color:#10b981;">■ طلب</span><span style="color:#ef4444;">■ عرض</span><span style="color:#f59e0b;">-- وقف</span></div>
+                </div>
+                <div id="chart-2h" class="mtf-chart-div"></div>
+            </div>
 
-        <div class="card">
-            <div class="card-title"><span>🕒 سجل الرموز التي قمت بتحليلها في هذه الجلسة</span></div>
-            <div class="table-wrapper">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>الرمز</th>
-                            <th>السوق</th>
-                            <th>آخر سعر</th>
-                            <th>التغير %</th>
-                            <th>RSI (14)</th>
-                            <th>النموذج المكتشف</th>
-                            <th>الدخول / الهدف / الوقف</th>
-                        </tr>
-                    </thead>
-                    <tbody id="historyTableBody"></tbody>
-                </table>
+            <div class="mtf-box">
+                <div class="mtf-header">
+                    <span>🕒 شارت 15 دقيقة (15m) · العرض والطلب والوقف</span>
+                    <div class="mtf-legend"><span style="color:#10b981;">■ طلب</span><span style="color:#ef4444;">■ عرض</span><span style="color:#f59e0b;">-- وقف</span></div>
+                </div>
+                <div id="chart-15m" class="mtf-chart-div"></div>
             </div>
         </div>
-    </div>
 
-    <!-- ===================================================================== -->
-    <!-- التبويب 2: الشارت التفاعلي المباشر من TradingView                     -->
-    <!-- ===================================================================== -->
-    <div id="tab-tv" class="tab-content">
-        <div class="card">
-            <div class="card-title"><span id="tvLiveTitle">الشارت التفاعلي اللحظي</span></div>
-            <div id="tv-live-chart"></div>
-        </div>
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- التبويب 3: ماسح السوق السعودي                                         -->
-    <!-- ===================================================================== -->
-    <div id="tab-screener" class="tab-content">
-        <div class="card">
-            <div class="card-title"><span>📋 فرز وماسح شركات السوق السعودي (TADAWUL Screener)</span></div>
-            <div id="tv-saudi-screener"></div>
-        </div>
+        <div class="ind-label">مؤشر القوة النسبية RSI (14)</div>
+        <div id="radar-rsi-chart"></div>
+        <div class="ind-label">مؤشر الماكد MACD (12, 26, 9)</div>
+        <div id="radar-macd-chart"></div>
     </div>
 </div>
 
 <script>
-// =========================================================================
-// 1. التعرف الذكي على أي رمز (سعودي، أمريكي، عملات، مؤشرات)
-// =========================================================================
 const KNOWN_CRYPTOS = new Set([
     'BTC','ETH','SOL','XRP','BNB','ADA','DOGE','AVAX','TRX','DOT','LINK','MATIC','POL',
     'TON','SHIB','LTC','BCH','UNI','ATOM','NEAR','APT','ARB','OP','INJ','RNDR','FET','SUI','PEPE','WIF','BONK'
 ]);
 
-const INDEX_MAP = {
-    'SPX': { yahoo: '^GSPC', tv: 'FOREXCOM:SPXUSD', label: 'مؤشر S&P 500' },
-    'SPY': { yahoo: 'SPY', tv: 'AMEX:SPY', label: 'صندوق S&P 500 (SPY)' },
-    'NDX': { yahoo: '^NDX', tv: 'NASDAQ:NDX', label: 'مؤشر ناسداك 100 (NDX)' },
-    'QQQ': { yahoo: 'QQQ', tv: 'NASDAQ:QQQ', label: 'صندوق ناسداك (QQQ)' },
-    'DJI': { yahoo: '^DJI', tv: 'DJ:DJI', label: 'مؤشر داو جونز' },
-    'DIA': { yahoo: 'DIA', tv: 'AMEX:DIA', label: 'صندوق داو جونز (DIA)' },
-    'IWM': { yahoo: 'IWM', tv: 'AMEX:IWM', label: 'مؤشر راسل 2000 (IWM)' },
-    'VIX': { yahoo: '^VIX', tv: 'TVC:VIX', label: 'مؤشر التقلب (VIX)' },
-    'GOLD': { yahoo: 'GC=F', tv: 'TVC:GOLD', label: 'الذهب (Gold)' },
-    'XAUUSD': { yahoo: 'GC=F', tv: 'OANDA:XAUUSD', label: 'الذهب (XAUUSD)' },
-    'OIL': { yahoo: 'CL=F', tv: 'TVC:USOIL', label: 'النفط الخام (WTI)' },
-    'TASI': { yahoo: '^TASI.SR', tv: 'TADAWUL:TASI', label: 'المؤشر العام السعودي (TASI)' }
+const ALIAS_MAP = {
+    'TASI': { yahoo: '^TASI.SR', tv: 'TADAWUL:TASI', market: 'SA', currency: 'ر.س' },
+    'SPX':  { yahoo: '^GSPC', tv: 'FOREXCOM:SPXUSD', market: 'US', currency: '$' },
+    'SPY':  { yahoo: 'SPY', tv: 'AMEX:SPY', market: 'US', currency: '$' },
+    'NDX':  { yahoo: '^NDX', tv: 'NASDAQ:NDX', market: 'US', currency: '$' },
+    'QQQ':  { yahoo: 'QQQ', tv: 'NASDAQ:QQQ', market: 'US', currency: '$' },
+    'DJI':  { yahoo: '^DJI', tv: 'DJ:DJI', market: 'US', currency: '$' },
+    'DIA':  { yahoo: 'DIA', tv: 'AMEX:DIA', market: 'US', currency: '$' },
+    'IWM':  { yahoo: 'IWM', tv: 'AMEX:IWM', market: 'US', currency: '$' },
+    'VIX':  { yahoo: '^VIX', tv: 'TVC:VIX', market: 'US', currency: '$' },
+    'DAX':  { yahoo: '^GDAXI', tv: 'XETR:DAX', market: 'GLOBAL', currency: '€' },
+    'FTSE': { yahoo: '^FTSE', tv: 'FTSE:UKX', market: 'GLOBAL', currency: '£' },
+    'N225': { yahoo: '^N225', tv: 'TVC:NI225', market: 'GLOBAL', currency: '¥' },
+    'GOLD':   { yahoo: 'GC=F', tv: 'TVC:GOLD', market: 'COMMODITY', currency: '$' },
+    'XAUUSD': { yahoo: 'GC=F', tv: 'OANDA:XAUUSD', market: 'COMMODITY', currency: '$' },
+    'SILVER': { yahoo: 'SI=F', tv: 'TVC:SILVER', market: 'COMMODITY', currency: '$' },
+    'XAGUSD': { yahoo: 'SI=F', tv: 'OANDA:XAGUSD', market: 'COMMODITY', currency: '$' },
+    'OIL':    { yahoo: 'CL=F', tv: 'TVC:USOIL', market: 'COMMODITY', currency: '$' },
+    'WTI':    { yahoo: 'CL=F', tv: 'TVC:USOIL', market: 'COMMODITY', currency: '$' },
+    'BRENT':  { yahoo: 'BZ=F', tv: 'TVC:UKOIL', market: 'COMMODITY', currency: '$' },
+    'NATGAS': { yahoo: 'NG=F', tv: 'TVC:NATGAS', market: 'COMMODITY', currency: '$' },
+    'COPPER': { yahoo: 'HG=F', tv: 'COMMODITY:HG1!', market: 'COMMODITY', currency: '$' },
+    'CORN':   { yahoo: 'ZC=F', tv: 'CBOT:ZC1!', market: 'COMMODITY', currency: '$' },
+    'WHEAT':  { yahoo: 'ZW=F', tv: 'CBOT:ZW1!', market: 'COMMODITY', currency: '$' }
 };
 
-function resolveSymbol(rawInput, hint = 'AUTO') {
+function resolveAnySymbol(rawInput, mode = 'AUTO') {
     let clean = rawInput.trim().toUpperCase();
     if (clean.includes(':')) clean = clean.split(':')[1];
 
-    // 1. مؤشرات معروفة
-    if (INDEX_MAP[clean]) {
-        const m = INDEX_MAP[clean];
-        const isSaudi = clean === 'TASI';
+    if (ALIAS_MAP[clean]) {
+        const m = ALIAS_MAP[clean];
         return {
-            display: clean,
-            market: isSaudi ? 'SA' : 'US',
-            marketLabel: isSaudi ? '🇸🇦 السوق السعودي' : '🇺🇸 مؤشر / سوق أمريكي',
-            currency: isSaudi ? 'ر.س' : '$',
-            yahoo: m.yahoo,
-            stooq: isSaudi ? null : `${clean.toLowerCase()}.us`,
-            tv: m.tv,
-            cryptoBase: null
+            display: clean, market: m.market, currency: m.currency,
+            yahoo: m.yahoo, stooq: m.market === 'US' ? `${clean.toLowerCase()}.us` : null,
+            tv: m.tv, cryptoBase: null
         };
     }
 
-    // 2. السوق السعودي (أرقام من 4 خانات مثل 1120 أو ينتهي بـ .SR)
-    if (hint === 'SA' || /^\d{4}$/.test(clean) || clean.endsWith('.SR')) {
+    if (mode === 'SA' || /^\d{4}$/.test(clean) || clean.endsWith('.SR')) {
         const code = clean.replace('.SR', '');
         return {
-            display: code,
-            market: 'SA',
-            marketLabel: '🇸🇦 السوق السعودي (تداول)',
-            currency: 'ر.س',
-            yahoo: `${code}.SR`,
-            stooq: null,
-            tv: `TADAWUL:${code}`,
-            cryptoBase: null
+            display: code, market: 'SA', currency: 'ر.س',
+            yahoo: `${code}.SR`, stooq: null, tv: `TADAWUL:${code}`, cryptoBase: null
         };
     }
 
-    // 3. العملات الرقمية (BTC أو BTCUSDT أو BTC-USD)
-    const baseCrypto = clean.replace('USDT', '').replace('-USD', '').replace('USD', '');
-    if (hint === 'CRYPTO' || KNOWN_CRYPTOS.has(baseCrypto) || clean.endsWith('USDT') || clean.endsWith('-USD')) {
+    const baseCrypto = clean.replace('USDT', '').replace('-USD', '');
+    if (mode === 'CRYPTO' || KNOWN_CRYPTOS.has(baseCrypto) || clean.endsWith('USDT') || clean.endsWith('-USD')) {
         const sym = baseCrypto || clean;
         return {
-            display: sym,
-            market: 'CRYPTO',
-            marketLabel: '🪙 عملات رقمية',
-            currency: '$',
-            yahoo: `${sym}-USD`,
-            stooq: null,
-            tv: `BINANCE:${sym}USDT`,
-            cryptoBase: sym
+            display: sym, market: 'CRYPTO', currency: '$',
+            yahoo: `${sym}-USD`, stooq: null, tv: `BINANCE:${sym}USDT`, cryptoBase: sym
         };
     }
 
-    // 4. أي سهم أو صندوق أمريكي (SMCI, AMOD, IONQ, GRRR, AAPL...)
-    return {
-        display: clean,
-        market: 'US',
-        marketLabel: '🇺🇸 السوق الأمريكي',
-        currency: '$',
-        yahoo: clean,
-        stooq: `${clean.toLowerCase()}.us`,
-        tv: clean,
-        cryptoBase: null
-    };
-}
+    if (mode === 'GLOBAL' || clean.includes('.') || clean.includes('=')) {
+        return {
+            display: clean, market: 'GLOBAL', currency: '',
+            yahoo: clean, stooq: null, tv: clean.split('.')[0], cryptoBase: null
+        };
+    }
 
-// =========================================================================
-// 2. محرك جلب البيانات السريع المتوازي (Promise.any بدون انتظار طويل)
-// =========================================================================
-function setStatus(msg) {
-    document.getElementById('globalStatus').innerText = msg;
+    return {
+        display: clean, market: 'US', currency: '$',
+        yahoo: clean, stooq: `${clean.toLowerCase()}.us`, tv: clean, cryptoBase: null
+    };
 }
 
 function fmtPrice(v) {
@@ -341,7 +235,7 @@ function fmtPrice(v) {
     return v.toFixed(2);
 }
 
-async function fetchWithTimeout(url, ms = 7000) {
+async function fetchWithTimeout(url, ms = 7500) {
     const ctrl = new AbortController();
     const id = setTimeout(() => ctrl.abort(), ms);
     try {
@@ -364,10 +258,10 @@ async function fetchYahooFast(yahooSymbol, range = '1y', interval = '1d') {
 
     const attempts = endpoints.map(async (ep) => {
         const res = await fetchWithTimeout(ep, 7500);
-        if (!res.ok) throw new Error('bad status');
+        if (!res.ok) throw new Error('err');
         const data = await res.json();
         const result = data?.chart?.result?.[0];
-        if (!result || !result.timestamp) throw new Error('no result');
+        if (!result || !result.timestamp) throw new Error('no data');
 
         const ts = result.timestamp;
         const q = result.indicators.quote[0];
@@ -389,7 +283,7 @@ async function fetchYahooFast(yahooSymbol, range = '1y', interval = '1d') {
                 close: +q.close[i].toFixed(4)
             });
         }
-        if (candles.length < 5) throw new Error('few candles');
+        if (candles.length < 5) throw new Error('few');
         return { candles, name: result.meta?.shortName || yahooSymbol };
     });
 
@@ -410,10 +304,10 @@ async function fetchStooqFast(stooqSym) {
 
     const attempts = endpoints.map(async (ep) => {
         const res = await fetchWithTimeout(ep, 7500);
-        if (!res.ok) throw new Error('bad');
+        if (!res.ok) throw new Error('err');
         const csv = await res.text();
         const lines = csv.trim().split('\n');
-        if (lines.length < 15 || !lines[0].includes('Date')) throw new Error('bad csv');
+        if (lines.length < 15 || !lines[0].includes('Date')) throw new Error('bad');
 
         const candles = [];
         for (let i = 1; i < lines.length; i++) {
@@ -490,9 +384,6 @@ function aggregateTo2H(h1) {
     return out;
 }
 
-// =========================================================================
-// 3. حساب مناطق العرض والطلب وخطة التداول وكشف النماذج الفنية
-// =========================================================================
 function calculateZonesAndPlan(candles) {
     if (!candles || candles.length < 8) return null;
     const price = candles[candles.length - 1].close;
@@ -732,26 +623,10 @@ function calcMACD(closes) {
     return { macdLine, signalLine, hist };
 }
 
-// =========================================================================
-// 4. التحكم في الواجهة والشارتات الـ 4 وضمان عدم الفشل أبداً
-// =========================================================================
 let mtfCharts = {}, mtfSeries = {}, mtfLines = { weekly: [], daily: [], '2h': [], '15m': [] };
 let rRsiChart, rRsiSeries, rMacdChart, rMacdLine, rSignalLine, rMacdHist;
-let analyzedHistory = [];
-let lastResolved = null;
 
-function switchTab(tabName, btn) {
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-    if (btn) btn.classList.add('active');
-    document.getElementById('tab-' + tabName).classList.add('active');
-
-    if (tabName === 'tv' && lastResolved) {
-        renderSingleTVWidget('tv-live-chart', lastResolved.tv, 'D');
-    }
-}
-
-function initChartsOnce() {
+function initCharts() {
     if (rRsiChart) return;
     const opts = {
         layout: { background: { color: '#0f172a' }, textColor: '#94a3b8' },
@@ -760,9 +635,7 @@ function initChartsOnce() {
     };
 
     ['weekly', 'daily', '2h', '15m'].forEach(tf => {
-        const el = document.getElementById(`chart-${tf}`);
-        el.innerHTML = '';
-        mtfCharts[tf] = LightweightCharts.createChart(el, opts);
+        mtfCharts[tf] = LightweightCharts.createChart(document.getElementById(`chart-${tf}`), opts);
         mtfSeries[tf] = mtfCharts[tf].addCandlestickSeries({
             upColor: '#10b981', downColor: '#ef4444', borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#ef4444'
         });
@@ -776,71 +649,28 @@ function initChartsOnce() {
     rSignalLine = rMacdChart.addLineSeries({ color: '#f59e0b', lineWidth: 2 });
 }
 
-function renderSingleTVWidget(containerId, tvSymbol, interval = 'D') {
-    const el = document.getElementById(containerId);
-    el.innerHTML = '';
-    new TradingView.widget({
-        "autosize": true,
-        "symbol": tvSymbol,
-        "interval": interval,
-        "timezone": "Etc/UTC",
-        "theme": "dark",
-        "style": "1",
-        "locale": "ar_AE",
-        "enable_publishing": false,
-        "allow_symbol_change": true,
-        "container_id": containerId
-    });
-}
-
-// بديل فوري في حال حظرت الشبكة البروكسيات لأي سهم نادر: يفتح 4 شارتات TradingView حية للفريمات الـ 4
-function renderFallback4TVCharts(tvSymbol) {
-    rRsiChart = null; // إعادة ضبط عند العودة للرسم التحليلي
-    const map = [
-        { id: 'chart-weekly', interval: 'W' },
-        { id: 'chart-daily', interval: 'D' },
-        { id: 'chart-2h', interval: '120' },
-        { id: 'chart-15m', interval: '15' }
-    ];
-    map.forEach(item => renderSingleTVWidget(item.id, tvSymbol, item.interval));
-}
-
-function updateExternalLinks(info) {
-    const div = document.getElementById('universalLinks');
+function updateLinks(info) {
+    const div = document.getElementById('externalLinks');
+    let html = `<a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(info.tv)}" target="_blank">TradingView ↗</a>`;
     if (info.market === 'US') {
-        div.innerHTML = `
-            <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(info.tv)}" target="_blank">TradingView ↗</a>
-            <a href="https://chartexchange.com/screener/?q=${encodeURIComponent(info.display)}" target="_blank">ChartExchange (${info.display}) ↗</a>
-            <a href="https://www.nasdaq.com/market-activity/stocks/${encodeURIComponent(info.display.toLowerCase())}" target="_blank">Nasdaq (${info.display}) ↗</a>
-            <a href="https://finviz.com/quote.ashx?t=${encodeURIComponent(info.display)}" target="_blank">Finviz ↗</a>
-        `;
-    } else if (info.market === 'SA') {
-        div.innerHTML = `
-            <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(info.tv)}" target="_blank">TradingView الرسمي (${info.display}) ↗</a>
-            <a href="https://www.saudiexchange.sa/" target="_blank">تداول السعودية ↗</a>
-        `;
-    } else {
-        div.innerHTML = `
-            <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(info.tv)}" target="_blank">TradingView (${info.display}) ↗</a>
-            <a href="https://www.binance.com/en/trade/${encodeURIComponent(info.display)}_USDT" target="_blank">Binance ↗</a>
-        `;
+        html += `<a href="https://chartexchange.com/screener/?q=${encodeURIComponent(info.display)}" target="_blank">ChartExchange ↗</a>`;
+        html += `<a href="https://www.nasdaq.com/market-activity/stocks/${encodeURIComponent(info.display.toLowerCase())}" target="_blank">Nasdaq ↗</a>`;
     }
+    div.innerHTML = html;
 }
 
-async function analyzeAnySymbol(presetText = null) {
-    const raw = (presetText || document.getElementById('universalInput').value).trim();
+async function runAnalysis(preset = null) {
+    const raw = (preset || document.getElementById('symbolInput').value).trim();
     if (!raw) return;
 
-    const hint = document.getElementById('marketHint').value;
-    const info = resolveSymbol(raw, hint);
-    lastResolved = info;
+    const mode = document.getElementById('marketSelect').value;
+    const info = resolveAnySymbol(raw, mode);
+    updateLinks(info);
 
-    updateExternalLinks(info);
-    document.getElementById('tvLiveTitle').innerText = `الشارت اللحظي المباشر: ${info.display} (${info.marketLabel})`;
-    document.getElementById('mtfMainTitle').innerText = `⏳ جاري تحليل ${info.display} (${info.marketLabel})...`;
-    setStatus(`جاري جلب ${info.display}...`);
+    document.getElementById('mainTitle').innerText = `⏳ جاري تحليل ${info.display}...`;
+    initCharts();
 
-    let daily = null, weekly = null, h2 = null, m15 = null;
+    let daily = null, weekly = null, h2 = null, m15 = null, fullName = info.display;
 
     if (info.market === 'CRYPTO' && info.cryptoBase) {
         const cData = await fetchCryptoAllTimeframes(info.cryptoBase);
@@ -850,7 +680,6 @@ async function analyzeAnySymbol(presetText = null) {
     }
 
     if (!daily) {
-        // جلب اليومي + اللحظي بالتوازي
         const [yDaily, sDaily, yWeekly, y1H, y15M] = await Promise.all([
             fetchYahooFast(info.yahoo, '1y', '1d'),
             fetchStooqFast(info.stooq),
@@ -862,48 +691,39 @@ async function analyzeAnySymbol(presetText = null) {
         const bestDaily = yDaily || sDaily;
         if (bestDaily) {
             daily = bestDaily.candles;
+            fullName = bestDaily.name || info.display;
             weekly = yWeekly ? yWeekly.candles : aggregateDailyToWeekly(daily);
             h2 = y1H ? aggregateTo2H(y1H.candles) : daily.slice(-60);
             m15 = y15M ? y15M.candles : daily.slice(-40);
         }
     }
 
-    // في حال حظرت الشبكة جميع البروكسيات، نعرض 4 شارتات TradingView الحية فوراً بدون أي خطأ!
     if (!daily || daily.length < 5) {
-        document.getElementById('mtfMainTitle').innerText = `📊 الشارتات الـ 4 الحية: ${info.display} (${info.marketLabel})`;
-        document.getElementById('mtfPatternBadge').innerHTML = `<span class="badge">عرض مباشر من TradingView</span>`;
-        document.getElementById('mtfRiskPanel').style.display = 'none';
-        renderFallback4TVCharts(info.tv);
-        setStatus('جاهز');
+        document.getElementById('mainTitle').innerText = `⚠️ تعذر جلب بيانات ${info.display} — تأكد من الرمز أو اختر السوق الصحيح`;
+        document.getElementById('patternBadge').innerHTML = '';
+        document.getElementById('riskPanel').style.display = 'none';
         return;
     }
 
-    initChartsOnce();
-
     const last = daily[daily.length - 1].close;
-    const prev = daily[daily.length - 2].close;
-    const change = +(((last - prev) / prev) * 100).toFixed(2);
     const closes = daily.map(c => ({ time: c.time, value: c.close }));
     const rsiArr = calcRSI(closes);
-    const rsiVal = rsiArr.length ? +rsiArr[rsiArr.length - 1].value.toFixed(1) : 50;
-
     const patterns = detectPatterns(daily);
     const dailyPlan = calculateZonesAndPlan(daily);
     const p = patterns[0] || null;
 
-    document.getElementById('mtfMainTitle').innerText = `📊 التحليل الشامل والشارتات الـ 4: ${info.display} (${info.marketLabel})`;
-    const badgeEl = document.getElementById('mtfPatternBadge');
-    badgeEl.innerHTML = p
+    document.getElementById('mainTitle').innerText = `📊 التحليل الشامل والشارتات الـ 4: ${fullName} (${info.display})`;
+    document.getElementById('patternBadge').innerHTML = p
         ? `<span class="${p.dir === 'bullish' ? 'pat-bull' : 'pat-bear'}">النموذج المكتشف: ${p.name_ar}</span>`
-        : `<span class="badge">تحليل مناطق العرض والطلب</span>`;
+        : `<span class="badge">مناطق العرض والطلب</span>`;
 
-    const panel = document.getElementById('mtfRiskPanel');
+    const panel = document.getElementById('riskPanel');
     if (dailyPlan) {
         panel.style.display = 'grid';
         panel.innerHTML = `
             <div class="risk-item"><span>السعر الحالي</span><strong style="color:#fff">${fmtPrice(last)} ${info.currency}</strong></div>
             <div class="risk-item"><span>النموذج على الشارت</span><strong style="color:${p && p.dir === 'bearish' ? '#ef4444' : '#10b981'}">${p ? p.name_ar : 'تجميع / عرضي'}</strong></div>
-            <div class="risk-item"><span>منطقة الطلب (الدخول)</span><strong style="color:#10b981">${fmtPrice(dailyPlan.sup1)} ${info.currency}</strong></div>
+            <div class="risk-item"><span>الدخول / الدعم (Demand)</span><strong style="color:#10b981">${fmtPrice(dailyPlan.sup1)} ${info.currency}</strong></div>
             <div class="risk-item"><span>الهدف الأول (T1)</span><strong style="color:#0ea5e9">${fmtPrice(p ? p.target : dailyPlan.targets[0])} ${info.currency}</strong></div>
             <div class="risk-item"><span>الهدف الثاني (T2)</span><strong style="color:#10b981">${fmtPrice(dailyPlan.targets[1])} ${info.currency}</strong></div>
             <div class="risk-item"><span>وقف الخسارة (SL1)</span><strong style="color:#f59e0b">${fmtPrice(dailyPlan.sl1)} ${info.currency}</strong></div>
@@ -911,22 +731,18 @@ async function analyzeAnySymbol(presetText = null) {
         `;
     }
 
-    // رسم الشارتات الأربعة بمناطق العرض والطلب والوقف
-    const tfMap = [
+    [
         { key: 'weekly', data: weekly },
         { key: 'daily', data: daily },
         { key: '2h', data: h2 },
         { key: '15m', data: m15 }
-    ];
-
-    tfMap.forEach(({ key, data }) => {
+    ].forEach(({ key, data }) => {
         if (!data || !data.length) return;
         mtfSeries[key].setData(data);
         drawZonesOnSeries(mtfSeries[key], calculateZonesAndPlan(data), mtfLines[key]);
         mtfCharts[key].timeScale().fitContent();
     });
 
-    // رسم علامات النموذج الفني على الشارت اليومي
     if (p && p.pivots) {
         mtfSeries.daily.setMarkers(p.pivots.map((pv, i) => ({
             time: pv.time,
@@ -939,7 +755,6 @@ async function analyzeAnySymbol(presetText = null) {
         mtfSeries.daily.setMarkers([]);
     }
 
-    // رسم RSI و MACD
     rRsiSeries.setData(rsiArr);
     const macd = calcMACD(closes);
     rMacdLine.setData(macd.macdLine);
@@ -947,63 +762,9 @@ async function analyzeAnySymbol(presetText = null) {
     rMacdHist.setData(macd.hist);
     rRsiChart.timeScale().fitContent();
     rMacdChart.timeScale().fitContent();
-
-    // تحديث سجل الرموز المحللة
-    analyzedHistory = analyzedHistory.filter(x => x.symbol !== info.display);
-    analyzedHistory.unshift({
-        symbol: info.display,
-        marketLabel: info.marketLabel,
-        currency: info.currency,
-        price: last,
-        change,
-        rsi: rsiVal,
-        pattern: p
-    });
-    renderHistoryTable();
-    setStatus('جاهز ومحدّث');
 }
 
-function renderHistoryTable() {
-    const tbody = document.getElementById('historyTableBody');
-    tbody.innerHTML = '';
-    analyzedHistory.forEach(item => {
-        const tr = document.createElement('tr');
-        tr.onclick = () => {
-            document.getElementById('universalInput').value = item.symbol;
-            analyzeAnySymbol(item.symbol);
-        };
-        const p = item.pattern;
-        const patHtml = p ? `<span class="${p.dir === 'bullish' ? 'pat-bull' : 'pat-bear'}">${p.name_ar}</span>` : `<span style="color:var(--text-muted)">—</span>`;
-        const lvlHtml = p ? `دخول: <b>${p.entry}</b> | هدف: <span class="up">${p.target}</span> | وقف: <span class="down">${p.stop}</span>` : `—`;
-        tr.innerHTML = `
-            <td><strong>${item.symbol}</strong></td>
-            <td>${item.marketLabel}</td>
-            <td>${fmtPrice(item.price)} ${item.currency}</td>
-            <td class="${item.change >= 0 ? 'up' : 'down'}">${item.change >= 0 ? '+' : ''}${item.change}%</td>
-            <td>${item.rsi}</td>
-            <td>${patHtml}</td>
-            <td>${lvlHtml}</td>
-        `;
-        tbody.appendChild(tr);
-    });
-}
-
-function loadSaudiScreener() {
-    const script = document.createElement('script');
-    script.type = 'text/javascript';
-    script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-screener.js';
-    script.async = true;
-    script.innerHTML = JSON.stringify({
-        "width": "100%", "height": "100%", "defaultColumn": "overview",
-        "defaultScreen": "general", "market": "saudi", "showToolbar": true,
-        "colorTheme": "dark", "locale": "ar_AE"
-    });
-    document.getElementById('tv-saudi-screener').appendChild(script);
-}
-
-// تشغيل تلقائي لأول مرة مع سهم SMCI كمثال (ويمكنك كتابة أي رمز فوراً)
-loadSaudiScreener();
-analyzeAnySymbol('SMCI');
+runAnalysis('GRRR');
 </script>
 </body>
 </html>
