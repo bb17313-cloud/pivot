@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>التحليل الفني ومناطق العرض والطلب | جميع الأسواق</title>
     <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+    <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
     <style>
         :root {
             --bg-dark: #0f172a;
@@ -90,7 +91,7 @@
 <div class="container">
     <div class="search-card">
         <div class="search-row">
-            <input type="text" id="symbolInput" placeholder="اكتب أي رمز: أمريكي (GRRR, SMCI) · سعودي (1120, TASI) · مؤشر (SPY, NDX) · سلعة (GOLD, OIL) · عملة (BTC)..." onkeydown="if(event.key==='Enter') runAnalysis()">
+            <input type="text" id="symbolInput" placeholder="اكتب أي رمز: أمريكي (SMCI, GRRR) · سعودي (2222, 1120, TASI) · مؤشر (SPY, NDX) · سلعة (GOLD, OIL) · عملة (BTC)..." onkeydown="if(event.key==='Enter') runAnalysis()">
             <select id="marketSelect" style="max-width: 200px;">
                 <option value="AUTO">تحديد السوق تلقائياً ✨</option>
                 <option value="SA">🇸🇦 السوق السعودي (تداول)</option>
@@ -146,10 +147,12 @@
             </div>
         </div>
 
-        <div class="ind-label">مؤشر القوة النسبية RSI (14)</div>
-        <div id="radar-rsi-chart"></div>
-        <div class="ind-label">مؤشر الماكد MACD (12, 26, 9)</div>
-        <div id="radar-macd-chart"></div>
+        <div id="indicatorsSection">
+            <div class="ind-label">مؤشر القوة النسبية RSI (14)</div>
+            <div id="radar-rsi-chart"></div>
+            <div class="ind-label">مؤشر الماكد MACD (12, 26, 9)</div>
+            <div id="radar-macd-chart"></div>
+        </div>
     </div>
 </div>
 
@@ -235,7 +238,7 @@ function fmtPrice(v) {
     return v.toFixed(2);
 }
 
-async function fetchWithTimeout(url, ms = 7500) {
+async function fetchWithTimeout(url, ms = 12000) {
     const ctrl = new AbortController();
     const id = setTimeout(() => ctrl.abort(), ms);
     try {
@@ -249,17 +252,24 @@ async function fetchWithTimeout(url, ms = 7500) {
 }
 
 async function fetchYahooFast(yahooSymbol, range = '1y', interval = '1d') {
-    const target = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=${range}&interval=${interval}&includePrePost=false`;
+    const t1 = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=${range}&interval=${interval}&includePrePost=false`;
+    const t2 = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=${range}&interval=${interval}&includePrePost=false`;
+
     const endpoints = [
-        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(target)}`,
-        `https://api.allorigins.win/raw?url=${encodeURIComponent(target)}`,
-        `https://corsproxy.io/?${encodeURIComponent(target)}`
+        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(t2)}`,
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(t1)}`,
+        `https://corsproxy.io/?${encodeURIComponent(t2)}`,
+        `https://thingproxy.freeboard.io/fetch/${t1}`,
+        `https://api.allorigins.win/get?url=${encodeURIComponent(t2)}`
     ];
 
     const attempts = endpoints.map(async (ep) => {
-        const res = await fetchWithTimeout(ep, 7500);
+        const res = await fetchWithTimeout(ep, 12000);
         if (!res.ok) throw new Error('err');
-        const data = await res.json();
+        let data = await res.json();
+        if (data && typeof data.contents === 'string') {
+            data = JSON.parse(data.contents);
+        }
         const result = data?.chart?.result?.[0];
         if (!result || !result.timestamp) throw new Error('no data');
 
@@ -299,11 +309,12 @@ async function fetchStooqFast(stooqSym) {
     const url = `https://stooq.com/q/d/l/?s=${encodeURIComponent(stooqSym)}&i=d`;
     const endpoints = [
         `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
-        `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+        `https://corsproxy.io/?${encodeURIComponent(url)}`
     ];
 
     const attempts = endpoints.map(async (ep) => {
-        const res = await fetchWithTimeout(ep, 7500);
+        const res = await fetchWithTimeout(ep, 12000);
         if (!res.ok) throw new Error('err');
         const csv = await res.text();
         const lines = csv.trim().split('\n');
@@ -331,9 +342,9 @@ async function fetchStooqFast(stooqSym) {
 async function fetchCryptoAllTimeframes(sym) {
     try {
         const [dRes, hRes, mRes] = await Promise.all([
-            fetchWithTimeout(`https://min-api.cryptocompare.com/data/v2/histoday?fsym=${sym}&tsym=USD&limit=200`, 7000).then(r => r.json()),
-            fetchWithTimeout(`https://min-api.cryptocompare.com/data/v2/histohour?fsym=${sym}&tsym=USD&limit=160`, 7000).then(r => r.json()),
-            fetchWithTimeout(`https://min-api.cryptocompare.com/data/v2/histominute?fsym=${sym}&tsym=USD&limit=120&aggregate=15`, 7000).then(r => r.json())
+            fetchWithTimeout(`https://min-api.cryptocompare.com/data/v2/histoday?fsym=${sym}&tsym=USD&limit=200`, 8000).then(r => r.json()),
+            fetchWithTimeout(`https://min-api.cryptocompare.com/data/v2/histohour?fsym=${sym}&tsym=USD&limit=160`, 8000).then(r => r.json()),
+            fetchWithTimeout(`https://min-api.cryptocompare.com/data/v2/histominute?fsym=${sym}&tsym=USD&limit=120&aggregate=15`, 8000).then(r => r.json())
         ]);
 
         if (dRes.Response !== 'Success') return null;
@@ -628,6 +639,7 @@ let rRsiChart, rRsiSeries, rMacdChart, rMacdLine, rSignalLine, rMacdHist;
 
 function initCharts() {
     if (rRsiChart) return;
+    document.getElementById('indicatorsSection').style.display = 'block';
     const opts = {
         layout: { background: { color: '#0f172a' }, textColor: '#94a3b8' },
         grid: { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
@@ -635,18 +647,52 @@ function initCharts() {
     };
 
     ['weekly', 'daily', '2h', '15m'].forEach(tf => {
-        mtfCharts[tf] = LightweightCharts.createChart(document.getElementById(`chart-${tf}`), opts);
+        const el = document.getElementById(`chart-${tf}`);
+        el.innerHTML = '';
+        mtfCharts[tf] = LightweightCharts.createChart(el, opts);
         mtfSeries[tf] = mtfCharts[tf].addCandlestickSeries({
             upColor: '#10b981', downColor: '#ef4444', borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#ef4444'
         });
     });
 
-    rRsiChart = LightweightCharts.createChart(document.getElementById('radar-rsi-chart'), opts);
+    const rsiEl = document.getElementById('radar-rsi-chart');
+    rsiEl.innerHTML = '';
+    rRsiChart = LightweightCharts.createChart(rsiEl, opts);
     rRsiSeries = rRsiChart.addLineSeries({ color: '#a855f7', lineWidth: 2 });
-    rMacdChart = LightweightCharts.createChart(document.getElementById('radar-macd-chart'), opts);
+
+    const macdEl = document.getElementById('radar-macd-chart');
+    macdEl.innerHTML = '';
+    rMacdChart = LightweightCharts.createChart(macdEl, opts);
     rMacdHist = rMacdChart.addHistogramSeries();
     rMacdLine = rMacdChart.addLineSeries({ color: '#0ea5e9', lineWidth: 2 });
     rSignalLine = rMacdChart.addLineSeries({ color: '#f59e0b', lineWidth: 2 });
+}
+
+function renderFallback4TV(tvSymbol) {
+    rRsiChart = null;
+    document.getElementById('indicatorsSection').style.display = 'none';
+    const frames = [
+        { id: 'chart-weekly', interval: 'W' },
+        { id: 'chart-daily', interval: 'D' },
+        { id: 'chart-2h', interval: '120' },
+        { id: 'chart-15m', interval: '15' }
+    ];
+    frames.forEach(f => {
+        const el = document.getElementById(f.id);
+        el.innerHTML = '';
+        new TradingView.widget({
+            "autosize": true,
+            "symbol": tvSymbol,
+            "interval": f.interval,
+            "timezone": "Etc/UTC",
+            "theme": "dark",
+            "style": "1",
+            "locale": "ar_AE",
+            "enable_publishing": false,
+            "allow_symbol_change": true,
+            "container_id": f.id
+        });
+    });
 }
 
 function updateLinks(info) {
@@ -668,7 +714,6 @@ async function runAnalysis(preset = null) {
     updateLinks(info);
 
     document.getElementById('mainTitle').innerText = `⏳ جاري تحليل ${info.display}...`;
-    initCharts();
 
     let daily = null, weekly = null, h2 = null, m15 = null, fullName = info.display;
 
@@ -699,11 +744,14 @@ async function runAnalysis(preset = null) {
     }
 
     if (!daily || daily.length < 5) {
-        document.getElementById('mainTitle').innerText = `⚠️ تعذر جلب بيانات ${info.display} — تأكد من الرمز أو اختر السوق الصحيح`;
-        document.getElementById('patternBadge').innerHTML = '';
+        document.getElementById('mainTitle').innerText = `📊 الشارتات الـ 4 الحية: ${info.display}`;
+        document.getElementById('patternBadge').innerHTML = `<span class="badge">TradingView المباشر</span>`;
         document.getElementById('riskPanel').style.display = 'none';
+        renderFallback4TV(info.tv);
         return;
     }
+
+    initCharts();
 
     const last = daily[daily.length - 1].close;
     const closes = daily.map(c => ({ time: c.time, value: c.close }));
