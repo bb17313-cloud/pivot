@@ -94,7 +94,7 @@
 <div class="container">
     <div class="search-card">
         <div class="search-row">
-            <input type="text" id="symbolInput" placeholder="اكتب أي رمز: أمريكي (SMCI, GRRR) · سعودي (2222, 1120, TASI) · مؤشر (SPY, NDX) · سلعة (GOLD, OIL) · عملة (BTC)..." onkeydown="if(event.key==='Enter') runAnalysis()">
+            <input type="text" id="symbolInput" placeholder="اكتب أي رمز: أمريكي (SMCI, GRRR, ONDS) · سعودي (2222, 1120, TASI) · مؤشر (SPY, NDX) · سلعة (GOLD) · عملة (BTC)..." onkeydown="if(event.key==='Enter') runAnalysis()">
             <select id="marketSelect" style="max-width: 205px;">
                 <option value="AUTO">تحديد السوق تلقائياً ✨</option>
                 <option value="SA">🇸🇦 السوق السعودي (تداول)</option>
@@ -252,11 +252,18 @@ function fmtPrice(v) {
     return v.toFixed(2);
 }
 
-async function fetchWithTimeout(url, ms = 14000) {
+let activeController = null;
+
+async function fetchWithTimeout(url, ms = 7500, parentSignal = null) {
     const ctrl = new AbortController();
     const id = setTimeout(() => ctrl.abort(), ms);
+    const onAbort = () => ctrl.abort();
+    if (parentSignal) {
+        if (parentSignal.aborted) { clearTimeout(id); throw new Error('aborted'); }
+        parentSignal.addEventListener('abort', onAbort, { once: true });
+    }
     try {
-        const res = await fetch(url, { signal: ctrl.signal });
+        const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
         clearTimeout(id);
         return res;
     } catch (e) {
@@ -268,6 +275,7 @@ async function fetchWithTimeout(url, ms = 14000) {
 const fetchErrors = new Set();
 
 function parseYahooData(data, yahooSymbol, interval) {
+    if (typeof data === 'string') data = JSON.parse(data);
     if (data && typeof data.contents === 'string') data = JSON.parse(data.contents);
     const result = data?.chart?.result?.[0];
     if (!result || !result.timestamp) throw new Error('empty');
@@ -293,59 +301,60 @@ function parseYahooData(data, yahooSymbol, interval) {
         });
     }
     if (candles.length < 5) throw new Error('few');
+    const livePrice = result.meta?.regularMarketPrice || candles[candles.length - 1].close;
+    candles[candles.length - 1].close = +livePrice.toFixed(4);
     return { candles, name: result.meta?.shortName || result.meta?.longName || yahooSymbol };
 }
 
-async function fetchYahooSingle(yahooSymbol, range = '1y', interval = '1d') {
+async function fetchYahooSingle(yahooSymbol, range = '1y', interval = '1d', signal = null) {
     const safeName = yahooSymbol.replace(/[^A-Za-z0-9.\-]/g, '_');
     const localFile = `data/${safeName}_${interval}.json`;
 
     try {
-        const localRes = await fetchWithTimeout(`${localFile}?t=${Math.floor(Date.now() / 60000)}`, 4000);
+        const localRes = await fetchWithTimeout(`${localFile}?t=${Math.floor(Date.now() / 60000)}`, 2500, signal);
         if (localRes.ok) {
             return parseYahooData(await localRes.json(), yahooSymbol, interval);
         }
     } catch (_) {}
 
-    const t1 = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=${range}&interval=${interval}&includePrePost=false`;
-    const t2 = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=${range}&interval=${interval}&includePrePost=false`;
+    const cb = Date.now();
+    const t1 = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=${range}&interval=${interval}&includePrePost=true&_=${cb}`;
+    const t2 = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=${range}&interval=${interval}&includePrePost=true&_=${cb}`;
 
     const endpoints = [
-        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(t1)}`,
-        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(t2)}`,
-        `https://api.allorigins.win/raw?url=${encodeURIComponent(t1)}`,
-        `https://api.allorigins.win/get?url=${encodeURIComponent(t2)}`,
         `https://corsproxy.io/?${encodeURIComponent(t1)}`,
-        `https://api.cors.lol/?url=${encodeURIComponent(t2)}`
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(t2)}`,
+        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(t1)}`,
+        `https://api.cors.lol/?url=${encodeURIComponent(t2)}`,
+        `https://thingproxy.freeboard.io/fetch/${t1}`
     ];
 
     const attempts = endpoints.map(async (ep) => {
-        const res = await fetchWithTimeout(ep, 14000);
+        const res = await fetchWithTimeout(ep, 7500, signal);
         if (!res.ok) throw new Error('http');
         const text = await res.text();
-        return parseYahooData(JSON.parse(text), yahooSymbol, interval);
+        return parseYahooData(text, yahooSymbol, interval);
     });
 
     try {
         return await Promise.any(attempts);
     } catch (e) {
-        fetchErrors.add(`${yahooSymbol} (${interval}): لا يستجيب`);
+        fetchErrors.add(`${yahooSymbol} (${interval}): تعذر الاتصال`);
         return null;
     }
 }
 
-async function fetchStooqDaily(stooqSym) {
+async function fetchStooqDaily(stooqSym, signal = null) {
     if (!stooqSym) return null;
     const url = `https://stooq.com/q/d/l/?s=${encodeURIComponent(stooqSym)}&i=d`;
     const endpoints = [
-        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
-        `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
         `https://corsproxy.io/?${encodeURIComponent(url)}`,
-        `https://api.cors.lol/?url=${encodeURIComponent(url)}`
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`
     ];
 
     const attempts = endpoints.map(async (ep) => {
-        const res = await fetchWithTimeout(ep, 14000);
+        const res = await fetchWithTimeout(ep, 7500, signal);
         if (!res.ok) throw new Error('http');
         const csv = await res.text();
         const lines = csv.trim().split('\n');
@@ -370,12 +379,12 @@ async function fetchStooqDaily(stooqSym) {
     }
 }
 
-async function fetchCryptoAllTimeframes(sym) {
+async function fetchCryptoAllTimeframes(sym, signal = null) {
     try {
         const [dRes, hRes, mRes] = await Promise.all([
-            fetchWithTimeout(`https://min-api.cryptocompare.com/data/v2/histoday?fsym=${sym}&tsym=USD&limit=240`, 9000).then(r => r.json()),
-            fetchWithTimeout(`https://min-api.cryptocompare.com/data/v2/histohour?fsym=${sym}&tsym=USD&limit=160`, 9000).then(r => r.json()),
-            fetchWithTimeout(`https://min-api.cryptocompare.com/data/v2/histominute?fsym=${sym}&tsym=USD&limit=120&aggregate=15`, 9000).then(r => r.json())
+            fetchWithTimeout(`https://min-api.cryptocompare.com/data/v2/histoday?fsym=${sym}&tsym=USD&limit=240`, 7500, signal).then(r => r.json()),
+            fetchWithTimeout(`https://min-api.cryptocompare.com/data/v2/histohour?fsym=${sym}&tsym=USD&limit=160`, 7500, signal).then(r => r.json()),
+            fetchWithTimeout(`https://min-api.cryptocompare.com/data/v2/histominute?fsym=${sym}&tsym=USD&limit=120&aggregate=15`, 7500, signal).then(r => r.json())
         ]);
 
         if (dRes.Response !== 'Success') return null;
@@ -795,13 +804,19 @@ function updateLinks(info) {
     div.innerHTML = html;
 }
 
-let currentSymbol = '', isBusy = false, queuedSymbol = null;
+let currentSymbol = '', currentRunId = 0;
 
 async function runAnalysis(preset = null, silent = false) {
     const raw = (preset || document.getElementById('symbolInput').value).trim();
     if (!raw) return;
-    if (isBusy) { if (!silent) queuedSymbol = raw; return; }
-    isBusy = true;
+
+    // إلغاء أي طلب معلق فوراً عند طلب تحليل جديد
+    if (!silent && activeController) {
+        activeController.abort();
+    }
+    const myRunId = ++currentRunId;
+    const ctrl = new AbortController();
+    activeController = ctrl;
 
     const titleEl = document.getElementById('mainTitle');
     const gridEl = document.getElementById('mtfGrid');
@@ -809,178 +824,182 @@ async function runAnalysis(preset = null, silent = false) {
     const indEls = [...document.querySelectorAll('.ind-label, #radar-rsi-chart, #radar-macd-chart')];
     const keys = ['weekly', 'daily', '2h', '15m'];
 
-    try {
-        initCharts();
-        fetchErrors.clear();
-        const oldTitle = titleEl.innerText;
-        const ranges = silent ? keys.map(k => mtfCharts[k].timeScale().getVisibleLogicalRange()) : null;
+    initCharts();
+    fetchErrors.clear();
+    const oldTitle = titleEl.innerText;
+    const ranges = silent ? keys.map(k => mtfCharts[k].timeScale().getVisibleLogicalRange()) : null;
 
-        if (!silent) {
-            currentSymbol = raw;
-            keys.forEach(clearChart);
-            [rRsiSeries, rMacdLine, rSignalLine, rMacdHist].forEach(s => s.setData([]));
-            fallbackEl.innerHTML = '';
-            [gridEl, ...indEls].forEach(e => e.style.display = '');
-            titleEl.innerText = `⏳ جاري جلب وتحليل ${raw.toUpperCase()}...`;
-        }
-
-        const mode = document.getElementById('marketSelect').value;
-        const info = resolveAnySymbol(raw, mode);
-        updateLinks(info);
-
-        let daily = null, weekly = null, h2 = null, m15 = null, fullName = info.display;
-        let gotIntraday = { '1h': false, '15m': false };
-
-        if (info.market === 'CRYPTO' && info.cryptoBase) {
-            const cData = await fetchCryptoAllTimeframes(info.cryptoBase);
-            if (cData) {
-                daily = cData.daily; weekly = cData.weekly; h2 = cData.h2; m15 = cData.m15;
-                gotIntraday = { '1h': true, '15m': true };
-            }
-        }
-
-        if (!daily) {
-            const bestDaily = await Promise.any([
-                fetchYahooSingle(info.yahoo, '1y', '1d').then(r => r || Promise.reject()),
-                fetchStooqDaily(info.stooq).then(r => r || Promise.reject())
-            ]).catch(() => null);
-
-            if (bestDaily) {
-                daily = bestDaily.candles;
-                fullName = bestDaily.name || info.display;
-                weekly = aggregateDailyToWeekly(daily);
-
-                const [y1H, y15M] = await Promise.all([
-                    fetchYahooSingle(info.yahoo, '1mo', '1h'),
-                    fetchYahooSingle(info.yahoo, '5d', '15m')
-                ]);
-                if (y1H) { h2 = aggregateTo2H(y1H.candles); gotIntraday['1h'] = true; }
-                if (y15M) { m15 = y15M.candles; gotIntraday['15m'] = true; }
-            }
-        }
-
-        if (!daily || daily.length < 5) {
-            if (silent) { titleEl.innerText = oldTitle + ' · تعذر التحديث'; return; }
-            titleEl.innerText = `⚠️ تعذر جلب بيانات الرمز (${info.display}) — تأكد من صحة الرمز أو السوق`;
-            document.getElementById('patternBadge').innerHTML = '';
-            document.getElementById('allPatternsBar').style.display = 'none';
-            document.getElementById('riskPanel').style.display = 'none';
-            [gridEl, ...indEls].forEach(e => e.style.display = 'none');
-            fallbackEl.innerHTML = `<p class="badge">لا يوجد تحليل: تعذر جلب البيانات. الشارت أدناه للعرض فقط.</p>
-                <iframe style="width:100%;height:420px;border:0" src="https://s.tradingview.com/widgetembed/?symbol=${encodeURIComponent(info.tv)}&interval=D&theme=dark"></iframe>
-                <p class="ind-label" dir="ltr">${[...fetchErrors].join(' | ')}</p>`;
-            return;
-        }
-
+    if (!silent) {
+        currentSymbol = raw;
+        keys.forEach(clearChart);
+        [rRsiSeries, rMacdLine, rSignalLine, rMacdHist].forEach(s => s.setData([]));
+        document.getElementById('patternBadge').innerHTML = '';
+        document.getElementById('allPatternsBar').style.display = 'none';
+        document.getElementById('riskPanel').style.display = 'none';
         fallbackEl.innerHTML = '';
         [gridEl, ...indEls].forEach(e => e.style.display = '');
+        titleEl.innerText = `⏳ جاري جلب وتحليل ${raw.toUpperCase()}...`;
+    }
 
-        const last = daily[daily.length - 1].close;
-        const closes = daily.map(c => ({ time: c.time, value: c.close }));
-        const rsiArr = calcRSI(closes);
+    const mode = document.getElementById('marketSelect').value;
+    const info = resolveAnySymbol(raw, mode);
+    updateLinks(info);
 
-        const patDaily = detectPatterns(daily, 'يومي');
-        const patWeekly = detectPatterns(weekly, 'أسبوعي');
-        const pat2H = h2 ? detectPatterns(h2, 'ساعتين') : [];
-        const allPatterns = [...patDaily, ...patWeekly, ...pat2H];
-        const primaryPat = patDaily[0] || pat2H[0] || patWeekly[0] || null;
-        const dailyPlan = calculateZonesAndPlan(daily);
+    let daily = null, weekly = null, h2 = null, m15 = null, fullName = info.display;
+    let gotIntraday = { '1h': false, '15m': false };
 
-        let statusSuffix = '';
-        if (!gotIntraday['1h']) { clearChart('2h'); statusSuffix += ' · 2H غير متوفر'; }
-        if (!gotIntraday['15m']) { clearChart('15m'); statusSuffix += ' · 15m غير متوفر'; }
-
-        titleEl.innerText = `📊 التحليل الشامل والشارتات الـ 4: ${fullName} (${info.display})${statusSuffix}`;
-        document.getElementById('patternBadge').innerHTML = primaryPat
-            ? `<span class="${primaryPat.dir === 'bullish' ? 'pat-bull' : 'pat-bear'}">النموذج المكتشف (${primaryPat.tf}): ${primaryPat.name_ar}</span>`
-            : `<span class="badge">مناطق العرض والطلب</span>`;
-
-        const bar = document.getElementById('allPatternsBar');
-        if (allPatterns.length > 0) {
-            bar.style.display = 'flex';
-            bar.innerHTML = allPatterns.map(pt =>
-                `<span class="${pt.dir === 'bullish' ? 'pat-bull' : 'pat-bear'}">فاصل ${pt.tf}: ${pt.name_ar} (هدف ${pt.target})</span>`
-            ).join('');
-        } else {
-            bar.style.display = 'none';
-        }
-
-        const panel = document.getElementById('riskPanel');
-        if (dailyPlan) {
-            const isBearPat = primaryPat && primaryPat.dir === 'bearish';
-            const isBullPat = primaryPat && primaryPat.dir === 'bullish' && primaryPat.target > last * 1.005;
-
-            let upTargets = [...dailyPlan.targets];
-            if (isBullPat) upTargets.push(primaryPat.target);
-
-            upTargets = upTargets
-                .filter(v => v > last * 1.002)
-                .sort((a, b) => a - b)
-                .reduce((acc, val) => {
-                    if (!acc.length || (val - acc[acc.length - 1]) / acc[acc.length - 1] > 0.015) {
-                        acc.push(val);
-                    }
-                    return acc;
-                }, []);
-
-            const t1Val = upTargets[0] || dailyPlan.targets[0];
-            const t2Val = upTargets[1] || (t1Val + dailyPlan.atr * 1.5);
-
-            panel.style.display = 'grid';
-            panel.innerHTML = `
-                <div class="risk-item"><span>السعر الحالي</span><strong style="color:#fff">${fmtPrice(last)} ${info.currency}</strong></div>
-                <div class="risk-item"><span>النموذج على الشارت</span><strong style="color:${isBearPat ? '#ef4444' : '#10b981'}">${primaryPat ? primaryPat.name_ar : 'تجميع / عرضي'}</strong></div>
-                <div class="risk-item"><span>الدخول / الدعم (Demand)</span><strong style="color:#10b981">${fmtPrice(dailyPlan.sup1)} ${info.currency}</strong></div>
-                <div class="risk-item"><span>الهدف الأول (T1)</span><strong style="color:#0ea5e9">${fmtPrice(t1Val)} ${info.currency}</strong></div>
-                <div class="risk-item"><span>الهدف الثاني (T2)</span><strong style="color:#10b981">${fmtPrice(t2Val)} ${info.currency}</strong></div>
-                ${isBearPat ? `<div class="risk-item"><span>هدف النموذج الهابط</span><strong style="color:#ef4444">${fmtPrice(primaryPat.target)} ${info.currency}</strong></div>` : ''}
-                <div class="risk-item"><span>وقف الخسارة (SL1)</span><strong style="color:#f59e0b">${fmtPrice(dailyPlan.sl1)} ${info.currency}</strong></div>
-                <div class="risk-item"><span>وقف الخسارة (SL2)</span><strong style="color:#ef4444">${fmtPrice(dailyPlan.sl2)} ${info.currency}</strong></div>
-            `;
-        }
-
-        [
-            { key: 'weekly', data: weekly },
-            { key: 'daily', data: daily },
-            { key: '2h', data: h2 },
-            { key: '15m', data: m15 }
-        ].forEach(({ key, data }) => {
-            if (!data || !data.length) return;
-            mtfSeries[key].setData(data);
-            drawZonesOnSeries(mtfSeries[key], calculateZonesAndPlan(data), mtfLines[key]);
-            mtfCharts[key].timeScale().fitContent();
-        });
-
-        if (patDaily[0] && patDaily[0].pivots) {
-            mtfSeries.daily.setMarkers(patDaily[0].pivots.map((pv, i) => ({
-                time: pv.time,
-                position: pv.type === 'P' ? 'aboveBar' : 'belowBar',
-                color: pv.type === 'P' ? '#f59e0b' : '#38bdf8',
-                shape: pv.type === 'P' ? 'arrowDown' : 'arrowUp',
-                text: `${pv.type}${Math.floor(i / 2) + 1}`
-            })));
-        } else {
-            mtfSeries.daily.setMarkers([]);
-        }
-
-        rRsiSeries.setData(rsiArr);
-        const macd = calcMACD(closes);
-        rMacdLine.setData(macd.macdLine);
-        rSignalLine.setData(macd.signalLine);
-        rMacdHist.setData(macd.hist);
-        rRsiChart.timeScale().fitContent();
-        rMacdChart.timeScale().fitContent();
-
-        if (ranges) keys.forEach((k, i) => ranges[i] && mtfCharts[k].timeScale().setVisibleLogicalRange(ranges[i]));
-    } finally {
-        isBusy = false;
-        if (queuedSymbol) {
-            const next = queuedSymbol;
-            queuedSymbol = null;
-            runAnalysis(next);
+    if (info.market === 'CRYPTO' && info.cryptoBase) {
+        const cData = await fetchCryptoAllTimeframes(info.cryptoBase, ctrl.signal);
+        if (myRunId !== currentRunId) return;
+        if (cData) {
+            daily = cData.daily; weekly = cData.weekly; h2 = cData.h2; m15 = cData.m15;
+            gotIntraday = { '1h': true, '15m': true };
         }
     }
+
+    if (!daily) {
+        const bestDaily = await Promise.any([
+            fetchYahooSingle(info.yahoo, '1y', '1d', ctrl.signal).then(r => r || Promise.reject()),
+            fetchStooqDaily(info.stooq, ctrl.signal).then(r => r || Promise.reject())
+        ]).catch(() => null);
+
+        if (myRunId !== currentRunId) return;
+
+        if (bestDaily) {
+            daily = bestDaily.candles;
+            fullName = bestDaily.name || info.display;
+            weekly = aggregateDailyToWeekly(daily);
+
+            const [y1H, y15M] = await Promise.all([
+                fetchYahooSingle(info.yahoo, '1mo', '1h', ctrl.signal),
+                fetchYahooSingle(info.yahoo, '5d', '15m', ctrl.signal)
+            ]);
+            if (myRunId !== currentRunId) return;
+            if (y1H) { h2 = aggregateTo2H(y1H.candles); gotIntraday['1h'] = true; }
+            if (y15M) { m15 = y15M.candles; gotIntraday['15m'] = true; }
+        }
+    }
+
+    if (myRunId !== currentRunId) return;
+
+    if (!daily || daily.length < 5) {
+        if (silent) { titleEl.innerText = oldTitle + ' · تعذر التحديث'; return; }
+        titleEl.innerText = `⚠️ تعذر جلب بيانات الرمز (${info.display}) — تأكد من صحة الرمز أو السوق`;
+        [gridEl, ...indEls].forEach(e => e.style.display = 'none');
+        fallbackEl.innerHTML = `<p class="badge">لا يوجد تحليل: تعذر جلب البيانات. الشارت أدناه للعرض فقط.</p>
+            <iframe style="width:100%;height:420px;border:0" src="https://s.tradingview.com/widgetembed/?symbol=${encodeURIComponent(info.tv)}&interval=D&theme=dark"></iframe>
+            <p class="ind-label" dir="ltr">${[...fetchErrors].join(' | ')}</p>`;
+        return;
+    }
+
+    fallbackEl.innerHTML = '';
+    [gridEl, ...indEls].forEach(e => e.style.display = '');
+
+    const last = daily[daily.length - 1].close;
+    const closes = daily.map(c => ({ time: c.time, value: c.close }));
+    const rsiArr = calcRSI(closes);
+
+    const patDaily = detectPatterns(daily, 'يومي');
+    const patWeekly = detectPatterns(weekly, 'أسبوعي');
+    const pat2H = h2 ? detectPatterns(h2, 'ساعتين') : [];
+    const allPatterns = [...patDaily, ...patWeekly, ...pat2H];
+    const primaryPat = patDaily[0] || pat2H[0] || patWeekly[0] || null;
+    const dailyPlan = calculateZonesAndPlan(daily);
+
+    let statusSuffix = '';
+    if (!gotIntraday['1h']) { clearChart('2h'); statusSuffix += ' · 2H غير متوفر'; }
+    if (!gotIntraday['15m']) { clearChart('15m'); statusSuffix += ' · 15m غير متوفر'; }
+
+    titleEl.innerText = `📊 التحليل الشامل والشارتات الـ 4: ${fullName} (${info.display})${statusSuffix}`;
+    document.getElementById('patternBadge').innerHTML = primaryPat
+        ? `<span class="${primaryPat.dir === 'bullish' ? 'pat-bull' : 'pat-bear'}">النموذج المكتشف (${primaryPat.tf}): ${primaryPat.name_ar}</span>`
+        : `<span class="badge">مناطق العرض والطلب</span>`;
+
+    const bar = document.getElementById('allPatternsBar');
+    if (allPatterns.length > 0) {
+        bar.style.display = 'flex';
+        bar.innerHTML = allPatterns.map(pt =>
+            `<span class="${pt.dir === 'bullish' ? 'pat-bull' : 'pat-bear'}">فاصل ${pt.tf}: ${pt.name_ar} (هدف ${pt.target})</span>`
+        ).join('');
+    } else {
+        bar.style.display = 'none';
+    }
+
+    const panel = document.getElementById('riskPanel');
+    if (dailyPlan) {
+        const isBearPat = primaryPat && primaryPat.dir === 'bearish';
+        const isBullPat = primaryPat && primaryPat.dir === 'bullish' && primaryPat.target > last * 1.005;
+
+        let upTargets = [...dailyPlan.targets];
+        if (isBullPat) upTargets.push(primaryPat.target);
+
+        upTargets = upTargets
+            .filter(v => v > last * 1.002)
+            .sort((a, b) => a - b)
+            .reduce((acc, val) => {
+                if (!acc.length || (val - acc[acc.length - 1]) / acc[acc.length - 1] > 0.015) {
+                    acc.push(val);
+                }
+                return acc;
+            }, []);
+
+        const t1Val = upTargets[0] || dailyPlan.targets[0];
+        const t2Val = upTargets[1] || (t1Val + dailyPlan.atr * 1.5);
+
+        panel.style.display = 'grid';
+        panel.innerHTML = `
+            <div class="risk-item"><span>السعر الحالي</span><strong style="color:#fff">${fmtPrice(last)} ${info.currency}</strong></div>
+            <div class="risk-item"><span>النموذج على الشارت</span><strong style="color:${isBearPat ? '#ef4444' : '#10b981'}">${primaryPat ? primaryPat.name_ar : 'تجميع / عرضي'}</strong></div>
+            <div class="risk-item"><span>الدخول / الدعم (Demand)</span><strong style="color:#10b981">${fmtPrice(dailyPlan.sup1)} ${info.currency}</strong></div>
+            <div class="risk-item"><span>الهدف الأول (T1)</span><strong style="color:#0ea5e9">${fmtPrice(t1Val)} ${info.currency}</strong></div>
+            <div class="risk-item"><span>الهدف الثاني (T2)</span><strong style="color:#10b981">${fmtPrice(t2Val)} ${info.currency}</strong></div>
+            ${isBearPat ? `<div class="risk-item"><span>هدف النموذج الهابط</span><strong style="color:#ef4444">${fmtPrice(primaryPat.target)} ${info.currency}</strong></div>` : ''}
+            <div class="risk-item"><span>وقف الخسارة (SL1)</span><strong style="color:#f59e0b">${fmtPrice(dailyPlan.sl1)} ${info.currency}</strong></div>
+            <div class="risk-item"><span>وقف الخسارة (SL2)</span><strong style="color:#ef4444">${fmtPrice(dailyPlan.sl2)} ${info.currency}</strong></div>
+        `;
+    }
+
+    [
+        { key: 'weekly', data: weekly },
+        { key: 'daily', data: daily },
+        { key: '2h', data: h2 },
+        { key: '15m', data: m15 }
+    ].forEach(({ key, data }) => {
+        if (!data || !data.length) return;
+        mtfSeries[key].setData(data);
+        drawZonesOnSeries(mtfSeries[key], calculateZonesAndPlan(data), mtfLines[key]);
+        mtfCharts[key].timeScale().fitContent();
+    });
+
+    if (patDaily[0] && patDaily[0].pivots) {
+        mtfSeries.daily.setMarkers(patDaily[0].pivots.map((pv, i) => ({
+            time: pv.time,
+            position: pv.type === 'P' ? 'aboveBar' : 'belowBar',
+            color: pv.type === 'P' ? '#f59e0b' : '#38bdf8',
+            shape: pv.type === 'P' ? 'arrowDown' : 'arrowUp',
+            text: `${pv.type}${Math.floor(i / 2) + 1}`
+        })));
+    } else {
+        mtfSeries.daily.setMarkers([]);
+    }
+
+    rRsiSeries.setData(rsiArr);
+    const macd = calcMACD(closes);
+    rMacdLine.setData(macd.macdLine);
+    rSignalLine.setData(macd.signalLine);
+    rMacdHist.setData(macd.hist);
+    rRsiChart.timeScale().fitContent();
+    rMacdChart.timeScale().fitContent();
+
+    if (ranges) keys.forEach((k, i) => ranges[i] && mtfCharts[k].timeScale().setVisibleLogicalRange(ranges[i]));
 }
+
+// استئناف التحديث تلقائياً عند العودة للصفحة في الجوال
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && currentSymbol) {
+        runAnalysis(currentSymbol, false);
+    }
+});
 
 setInterval(() => { if (currentSymbol && !document.hidden) runAnalysis(currentSymbol, true); }, REFRESH_MS);
 runAnalysis('GRRR');
