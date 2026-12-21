@@ -5,7 +5,7 @@ on:
   schedule:
     - cron: '*/15 6-21 * * 0-5'
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 concurrency:
@@ -20,15 +20,28 @@ jobs:
       - shell: python
         run: |
           import json, os, re, time, urllib.parse, urllib.request
+          from concurrent.futures import ThreadPoolExecutor
 
           os.makedirs('data', exist_ok=True)
           # ===== أسهمك: أضف أو احذف هنا (صيغة Yahoo) =====
           symbols = ['GRRR', 'SMCI', 'BRK-B', '2222.SR', '1120.SR', '^TASI.SR', 'GC=F']
-          saved = 0
-          for sym in symbols:
-              for interval, rng in (('1d', '1y'), ('1h', '1mo'), ('15m', '5d')):
-                  url = (f'https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}'
-                         f'?range={rng}&interval={interval}&includePrePost=false')
+          # كل أسهم السوق السعودي تلقائياً (القائمة من ماسح TradingView)
+          try:
+              req = urllib.request.Request('https://scanner.tradingview.com/ksa/scan',
+                  data=json.dumps({'columns': ['name'], 'range': [0, 1000]}).encode(),
+                  headers={'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/json'})
+              rows = json.loads(urllib.request.urlopen(req, timeout=30).read())['data']
+              saudi = [r['d'][0] + '.SR' for r in rows if re.fullmatch(r'\d{4}', r['d'][0])]
+              print('saudi symbols', len(saudi))
+              symbols = list(dict.fromkeys(symbols + saudi))
+          except Exception as e:
+              print('saudi list failed', e)
+
+          def fetch(job):
+              sym, interval, rng = job
+              url = (f'https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}'
+                     f'?range={rng}&interval={interval}&includePrePost=false')
+              for attempt in range(3):
                   try:
                       req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
                       body = urllib.request.urlopen(req, timeout=20).read()
@@ -37,10 +50,17 @@ jobs:
                       name = re.sub(r'[^A-Za-z0-9.\-]', '_', sym)
                       with open(f'data/{name}_{interval}.json', 'wb') as f:
                           f.write(body)
-                      saved += 1
+                      return 1
                   except Exception as e:
+                      if getattr(e, 'code', None) == 429 and attempt < 2:
+                          time.sleep(10 * (attempt + 1))
+                          continue
                       print(sym, interval, e)
-                  time.sleep(0.5)
+                      return 0
+
+          jobs = [(s, i, r) for s in symbols for i, r in (('1d', '1y'), ('1h', '1mo'), ('15m', '5d'))]
+          with ThreadPoolExecutor(4) as pool:
+              saved = sum(pool.map(fetch, jobs))
           print('saved', saved)
 
           ADDON = r'''<script>
@@ -180,6 +200,13 @@ jobs:
               page = page.replace("runAnalysis('GRRR');\n</script>", '</script>')
               page = page.replace('</body>', addon + '</body>')
               open('index.html', 'w', encoding='utf-8').write(page)
+      # يحفظ الكود المعدل الكامل في index.html داخل المستودع (مرة واحدة)
+      - run: |
+          git diff --quiet index.html && exit 0
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git commit -m "دمج التعديلات في index.html" index.html
+          git push
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
