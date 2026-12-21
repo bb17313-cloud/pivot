@@ -3,7 +3,7 @@ on:
   push:
   workflow_dispatch:
   schedule:
-    - cron: '*/15 6-21 * * 0-5'
+    - cron: '*/30 6-21 * * 0-5'
 permissions:
   contents: write
   pages: write
@@ -37,6 +37,27 @@ jobs:
           except Exception as e:
               print('saudi list failed', e)
 
+          # كل السوق الأمريكي (أسهم وصناديق) مرتباً حسب متوسط حجم 10 أيام
+          try:
+              req = urllib.request.Request('https://scanner.tradingview.com/america/scan',
+                  data=json.dumps({'columns': ['name'], 'range': [0, 12000],
+                      'filter': [{'left': 'type', 'operation': 'in_range', 'right': ['stock', 'dr', 'fund']},
+                                 {'left': 'exchange', 'operation': 'in_range', 'right': ['NASDAQ', 'NYSE', 'AMEX']}],
+                      'sort': {'sortBy': 'average_volume_10d_calc', 'sortOrder': 'desc'}}).encode(),
+                  headers={'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/json'})
+              rows = json.loads(urllib.request.urlopen(req, timeout=30).read())['data']
+              us = [r['d'][0].replace('.', '-') for r in rows if '/' not in r['d'][0]]
+              print('us symbols', len(us))
+              symbols = list(dict.fromkeys(symbols + us))
+          except Exception as e:
+              print('us list failed', e)
+
+          # مؤشرات وصناديق المؤشرات (تُجلب بكل الفواصل)
+          indices = ['^GSPC', '^NDX', '^IXIC', '^DJI', '^RUT', '^VIX', 'SPY', 'QQQ', 'DIA', 'IWM', '^TASI.SR']
+          symbols = list(dict.fromkeys(indices + symbols))
+          # اليومي للجميع، واللحظي للمؤشرات والسعودي وأنشط 1500 أمريكي
+          intraday = set(indices) | set(globals().get('us', [])[:1500]) | set(globals().get('saudi', [])) | {'GRRR', 'SMCI'}
+
           def fetch(job):
               sym, interval, rng = job
               url = (f'https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}'
@@ -58,7 +79,8 @@ jobs:
                       print(sym, interval, e)
                       return 0
 
-          jobs = [(s, i, r) for s in symbols for i, r in (('1d', '1y'), ('1h', '1mo'), ('15m', '5d'))]
+          jobs = [(s, i, r) for s in symbols for i, r in (('1d', '1y'), ('1h', '1mo'), ('15m', '5d'))
+                  if i == '1d' or s in intraday]
           with ThreadPoolExecutor(4) as pool:
               saved = sum(pool.map(fetch, jobs))
           print('saved', saved)
