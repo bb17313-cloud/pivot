@@ -811,6 +811,133 @@ async function runAnalysis(preset = null) {
     rMacdChart.timeScale().fitContent();
 }
 
+</script>
+<script>
+// ===== إضافة: تلصق قبل </body> — لا تغيّر محرك التحليل =====
+const REFRESH_MS = 60000;      // التحديث التلقائي
+
+// 1) بيانات GitHub أولاً + تسجيل سبب الفشل
+const _fetch = fetchWithTimeout, shared = new Map(), errors = new Set();
+fetchWithTimeout = async function (url, ms) {
+    // ملفات GitHub أولاً، وإن لم توجد فالمسارات الأصلية
+    const enc = url.match(/https%3A%2F%2Fquery[12]\.finance\.yahoo[^&]*/);
+    if (enc) {
+        const t = new URL(decodeURIComponent(enc[0]));
+        const sym = decodeURIComponent(t.pathname.split('/').pop()).replace(/[^A-Za-z0-9.\-]/g, '_');
+        const file = `data/${sym}_${t.searchParams.get('interval')}.json`;
+        if (!shared.has(file)) {
+            shared.set(file, _fetch(`${file}?t=${Date.now()}`, 5000).catch(() => null));
+            setTimeout(() => shared.delete(file), 10000);
+        }
+        const r = await shared.get(file);
+        if (r && r.ok) return r.clone();
+        errors.add(`${sym}: لا يوجد ملف في data`);
+    }
+    const host = new URL(url).hostname;
+    try {
+        const r = await _fetch(url, ms);
+        if (!r.ok) errors.add(`${host}: ${r.status}`);
+        return r;
+    } catch (e) { errors.add(`${host}: لا يستجيب`); throw e; }
+};
+
+// 2) صيغة الرموز: BRK.B ، ورمز أمريكي والقائمة على "السعودي"
+const _resolve = resolveAnySymbol;
+resolveAnySymbol = function (raw, mode = 'AUTO') {
+    const c = raw.trim().toUpperCase().replace(/\s+/g, '').split(':').pop();
+    if (mode !== 'GLOBAL' && /^[A-Z]+\.[AB]$/.test(c)) {
+        const y = c.replace('.', '-');
+        return { display: c, market: 'US', currency: '$', yahoo: y, stooq: `${y.toLowerCase()}.us`, tv: c, cryptoBase: null };
+    }
+    if (mode === 'SA' && /^[A-Z.\-]+$/.test(c) && c !== 'TASI') mode = 'AUTO';
+    return _resolve(raw, mode);
+};
+
+// 3) أسبوعي حسب الأسبوع الفعلي (يبدأ الأحد: يناسب السعودي والأمريكي)
+aggregateDailyToWeekly = function (daily) {
+    const weeks = new Map();
+    for (const c of daily || []) {
+        const d = new Date(c.time + 'T00:00:00Z');
+        d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+        const k = d.getTime(), w = weeks.get(k);
+        if (!w) weeks.set(k, { ...c });
+        else { w.high = Math.max(w.high, c.high); w.low = Math.min(w.low, c.low); w.close = c.close; }
+    }
+    return [...weeks.values()];
+};
+
+// 4) لا نماذج "ساعتين" من شموع يومية
+const isDaily = d => d && d.length && typeof d[0].time === 'string';
+const _detect = detectPatterns;
+detectPatterns = (c, tf = 'يومي') => (tf === 'ساعتين' && isDaily(c)) ? [] : _detect(c, tf);
+
+// 5) التشغيل: مسح القديم، احتياط TradingView، تحديث تلقائي
+const grid = document.querySelector('.mtf-grid');
+const fallback = document.createElement('div');
+grid.before(fallback);
+const indicators = [...document.querySelectorAll('.ind-label, #radar-rsi-chart, #radar-macd-chart')];
+const keys = ['weekly', 'daily', '2h', '15m'];
+const title = () => document.getElementById('mainTitle');
+let current = '', busy = false, queued = null;
+
+function clearChart(k) {
+    mtfSeries[k].setData([]);
+    mtfSeries[k].setMarkers([]);
+    drawZonesOnSeries(mtfSeries[k], null, mtfLines[k]);
+}
+
+const got = {};
+const _yahoo = fetchYahooSingle;
+fetchYahooSingle = async function (sym, range, interval) {
+    const r = await _yahoo(sym, range, interval);
+    if (interval !== '1d') got[interval] = !!r;
+    return r;
+};
+
+const _run = runAnalysis;
+runAnalysis = async function (preset = null, silent = false) {
+    const raw = (preset || document.getElementById('symbolInput').value).trim();
+    if (!raw) return;
+    if (busy) { if (!silent) queued = raw; return; }
+    busy = true;
+    try {
+        initCharts();
+        errors.clear();
+        delete got['1h']; delete got['15m'];
+        const oldTitle = title().innerText;
+        const ranges = silent ? keys.map(k => mtfCharts[k].timeScale().getVisibleLogicalRange()) : null;
+        if (!silent) {
+            current = raw;
+            keys.forEach(clearChart);
+            [rRsiSeries, rMacdLine, rSignalLine, rMacdHist].forEach(s => s.setData([]));
+            fallback.innerHTML = '';
+            [grid, ...indicators].forEach(e => e.style.display = '');
+        }
+        await _run(raw);
+
+        if (title().innerText.startsWith('⚠️')) {
+            if (silent) { title().innerText = oldTitle + ' · تعذر التحديث'; return; }
+            const info = resolveAnySymbol(raw, document.getElementById('marketSelect').value);
+            [grid, ...indicators].forEach(e => e.style.display = 'none');
+            fallback.innerHTML = `<p class="badge">لا يوجد تحليل: تعذر جلب البيانات. الشارت أدناه للعرض فقط.</p>
+                <iframe style="width:100%;height:420px;border:0" src="https://s.tradingview.com/widgetembed/?symbol=${encodeURIComponent(info.tv)}&interval=D&theme=dark"></iframe>
+                <p class="ind-label" dir="ltr">${[...errors].join(' | ')}</p>`;
+            return;
+        }
+        fallback.innerHTML = '';
+        [grid, ...indicators].forEach(e => e.style.display = '');
+        // فشل الجلب اللحظي: لا نعرض شموعاً يومية مكانه
+        [['1h', '2h'], ['15m', '15m']].forEach(([iv, k]) => {
+            if (got[iv] === false) { clearChart(k); title().innerText += ` · ${k} غير متوفر`; }
+        });
+        if (ranges) keys.forEach((k, i) => ranges[i] && mtfCharts[k].timeScale().setVisibleLogicalRange(ranges[i]));
+    } finally {
+        busy = false;
+        if (queued) { const q = queued; queued = null; runAnalysis(q); }
+    }
+};
+
+setInterval(() => { if (current && !document.hidden) runAnalysis(current, true); }, REFRESH_MS);
 runAnalysis('GRRR');
 </script>
 </body>
