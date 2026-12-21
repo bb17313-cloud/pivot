@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       symbol:
-        description: 'الرمز (مثال: IONQ أو 2200 أو SPX)'
+        description: 'الرمز (مثال: ONDS أو 2200 أو SPX)'
         required: false
         type: string
 
@@ -37,7 +37,7 @@ jobs:
         env:
           SYMBOL: ${{ inputs.symbol }}
         run: |
-          import json, os, re, time, urllib.parse, urllib.request
+          import json, os, re, shutil, time, urllib.parse, urllib.request
           from concurrent.futures import ThreadPoolExecutor
 
           os.makedirs('data', exist_ok=True)
@@ -89,8 +89,20 @@ jobs:
               saved = sum(pool.map(fetch, jobs))
           print('saved', saved)
 
-      - uses: actions/upload-pages-artifact@v4
+          # تجهيز مجلد النشر النظيف _site وضغطه بصيغة artifact.tar المطلوبة لـ GitHub Pages
+          shutil.rmtree('_site', ignore_errors=True)
+          os.makedirs('_site/data', exist_ok=True)
+          if os.path.exists('index.html'):
+              shutil.copy2('index.html', '_site/index.html')
+          for f in os.listdir('data'):
+              shutil.copy2(f'data/{f}', f'_site/data/{f}')
+
+      - run: tar -cvf artifact.tar -C _site .
+
+      - uses: actions/upload-artifact@v4
         with:
-          path: .
+          name: github-pages
+          path: artifact.tar
+          retention-days: 1
 
       - uses: actions/deploy-pages@v4
