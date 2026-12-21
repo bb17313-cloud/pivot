@@ -2,23 +2,22 @@ name: pages
 on:
   push:
   schedule:
-    # يعمل تلقائياً كل ساعتين من الأحد إلى الجمعة (يغطي جلسات السعودي والأمريكي)
-    - cron: '0 */2 * * 0-5'
+    - cron: '0 */3 * * 0-5'
   workflow_dispatch:
     inputs:
       symbol:
-        description: 'الرمز الإضافي (مثال: IONQ أو 2222 أو SPX - اتركه فارغاً للتحديث التلقائي)'
+        description: 'الرمز (مثال: IONQ أو 2200 أو SPX)'
         required: false
         type: string
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -34,48 +33,25 @@ jobs:
           key: data-${{ github.run_id }}
           restore-keys: data-
 
-      - name: Fetch Market Data, Finviz Radar, SEC & Splits
-        shell: python
+      - shell: python
         env:
           SYMBOL: ${{ inputs.symbol }}
         run: |
           import json, os, re, time, urllib.parse, urllib.request
-          from datetime import datetime, timezone
           from concurrent.futures import ThreadPoolExecutor
 
           os.makedirs('data', exist_ok=True)
-          # تنظيف الملفات الأقدم من 24 ساعة
           for f in os.listdir('data'):
-              fp = os.path.join('data', f)
-              if os.path.isfile(fp) and time.time() - os.path.getmtime(fp) > 86400:
-                  os.remove(fp)
+              if time.time() - os.path.getmtime('data/' + f) > 86400:
+                  os.remove('data/' + f)
 
-          UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-          SEC_UA = 'StockRadarWeb/1.0 (contact@stockradar.com)'
-
-          # 1. جلب أنشط الأسهم الصاعدة من Finviz
-          radar_tickers = []
-          try:
-              req = urllib.request.Request('https://finviz.com/screener.ashx?v=111&s=ta_topgainers&r=1', headers={'User-Agent': UA})
-              html_txt = urllib.request.urlopen(req, timeout=15).read().decode('utf-8', errors='ignore')
-              found = re.findall(r'data-row-key="([A-Z]{1,5})"', html_txt)
-              for t in found:
-                  if t not in radar_tickers:
-                      radar_tickers.append(t)
-                  if len(radar_tickers) >= 12:
-                      break
-          except Exception as e:
-              print('Finviz warning:', e)
-
-          # 2. تجميع الرموز: (المدخلة يدوياً + الافتراضية للمؤشرات والسعودي + رادار Finviz)
           alias = {'TASI': '^TASI.SR', 'SPX': '^GSPC', 'NDX': '^NDX', 'DJI': '^DJI', 'VIX': '^VIX'}
-          default_watchlist = ['TASI', '2222', '1120', 'SPX', 'NDX', 'GRRR']
-          user_inputs = [x for x in re.split(r'[\s,،]+', os.environ.get('SYMBOL', '').upper()) if x]
+          defaults = ['GRRR', 'ONDS', 'TASI', '2222', '1120', 'SPX', 'NDX']
+          inputs = [x for x in re.split(r'[\s,،]+', os.environ.get('SYMBOL', '').upper()) if x]
 
-          raw_list = user_inputs + default_watchlist + radar_tickers
           symbols = []
-          for x in raw_list:
-              x = x.split(':')[-1].strip()
+          for x in inputs + defaults:
+              x = x.split(':')[-1]
               if not x:
                   continue
               if re.fullmatch(r'\d{4}', x):
@@ -86,37 +62,16 @@ jobs:
               if mapped not in symbols:
                   symbols.append(mapped)
 
-          # حفظ قائمة الرادار السريعة للواجهة
-          with open('data/radar_list.json', 'w', encoding='utf-8') as f:
-              json.dump({
-                  'updated_at': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
-                  'radar': radar_tickers,
-                  'watchlist': ['TASI', '2222', '1120', 'SPX', 'NDX', 'GRRR']
-              }, f, ensure_ascii=False)
-
-          # 3. تحميل خريطة SEC CIK للأسهم الأمريكية
-          sec_map = {}
-          try:
-              req = urllib.request.Request('https://www.sec.gov/files/company_tickers.json', headers={'User-Agent': SEC_UA})
-              sec_raw = json.loads(urllib.request.urlopen(req, timeout=20).read())
-              sec_map = {str(v.get('ticker', '')).upper(): str(v.get('cik_str', '')).zfill(10) for v in sec_raw.values()}
-          except Exception as e:
-              print('SEC map warning:', e)
-
-          # 4. دالة جلب الشارتات من Yahoo Finance
-          def fetch_chart(job):
+          def fetch(job):
               sym, interval, rng = job
-              extra = '&events=split' if interval == '1d' else ''
               url = (f'https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}'
-                     f'?range={rng}&interval={interval}&includePrePost=false{extra}')
+                     f'?range={rng}&interval={interval}&includePrePost=false')
               for attempt in range(3):
                   try:
                       host = 'query1' if attempt % 2 == 0 else 'query2'
-                      req = urllib.request.Request(url.replace('query1', host), headers={'User-Agent': UA})
+                      req = urllib.request.Request(url.replace('query1', host), headers={'User-Agent': 'Mozilla/5.0'})
                       body = urllib.request.urlopen(req, timeout=20).read()
-                      parsed = json.loads(body)
-                      res = parsed['chart']['result'][0]
-                      if not res.get('timestamp'):
+                      if not json.loads(body)['chart']['result'][0].get('timestamp'):
                           raise ValueError('empty')
                       name = re.sub(r'[^A-Za-z0-9.\-]', '_', sym)
                       with open(f'data/{name}_{interval}.json', 'wb') as f:
@@ -129,41 +84,12 @@ jobs:
                           continue
                       return 0
 
-          # 5. دالة جلب بيانات SEC & التقسيم العكسي للأسهم الأمريكية
-          def fetch_sec_meta(sym):
-              if sym.endswith('.SR') or sym.startswith('^') or '=' in sym:
-                  return
-              cik = sec_map.get(sym.upper())
-              meta = {'dilution': [], 'insiders': []}
-              if cik:
-                  try:
-                      time.sleep(0.15)
-                      req = urllib.request.Request(f'https://data.sec.gov/submissions/CIK{cik}.json', headers={'User-Agent': SEC_UA})
-                      sub = json.loads(urllib.request.urlopen(req, timeout=15).read())
-                      recent = sub.get('filings', {}).get('recent', {})
-                      forms = recent.get('form', [])
-                      dates = recent.get('filingDate', [])
-                      dilution_forms = ('S-1', 'S-3', '424B', 'F-1', 'F-3', 'POS AM')
-                      for i in range(min(len(forms), 50)):
-                          fm = str(forms[i]).upper()
-                          dt = dates[i] if i < len(dates) else ''
-                          if any(fm.startswith(df) for df in dilution_forms) and len(meta['dilution']) < 3:
-                              meta['dilution'].append(f'{fm} ({dt})')
-                          elif fm in ('4', '4/A', '144') and len(meta['insiders']) < 3:
-                              meta['insiders'].append(f'Form {fm} ({dt})')
-                  except Exception as e:
-                      print('SEC sub warning:', sym, e)
-              name = re.sub(r'[^A-Za-z0-9.\-]', '_', sym)
-              with open(f'data/{name}_meta.json', 'w', encoding='utf-8') as f:
-                  json.dump(meta, f, ensure_ascii=False)
-
           jobs = [(s, i, r) for s in symbols for i, r in (('1d', '1y'), ('1h', '1mo'), ('15m', '5d'))]
           with ThreadPoolExecutor(4) as pool:
-              saved = sum(pool.map(fetch_chart, jobs))
-              pool.map(fetch_sec_meta, symbols)
-          print(f'Fetched {saved} chart files for {len(symbols)} symbols.')
+              saved = sum(pool.map(fetch, jobs))
+          print('saved', saved)
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: .
 
