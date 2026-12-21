@@ -423,8 +423,78 @@ function aggregateTo2H(h1) {
 }
 
 // =========================================================================
-// مناطق العرض والطلب والوقف والنماذج الفنية على جميع الفواصل
+// القياس الهندسي + مناطق العرض والطلب والوقف والنماذج الفنية
 // =========================================================================
+function calcBreakoutMeasuredTargets(candles, price) {
+    if (!candles || candles.length < 15) return null;
+    const hist = candles.slice(0, -2);
+    const neckCandidates = [];
+
+    for (let i = 3; i < hist.length - 2; i++) {
+        let isMax = true;
+        for (let j = i - 3; j <= i + 3; j++) {
+            if (hist[j].high > hist[i].high) isMax = false;
+        }
+        if (isMax && hist[i].high < price) {
+            neckCandidates.push({ idx: i, val: hist[i].high });
+        }
+    }
+
+    if (neckCandidates.length === 0 && hist.length >= 6) {
+        let maxVal = -Infinity, maxIdx = 0;
+        for (let i = 0; i < hist.length - 2; i++) {
+            if (hist[i].high > maxVal) { maxVal = hist[i].high; maxIdx = i; }
+        }
+        if (maxVal < price) neckCandidates.push({ idx: maxIdx, val: maxVal });
+    }
+    if (neckCandidates.length === 0) return null;
+
+    const neckline = Math.max(...neckCandidates.map(x => x.val));
+    const firstNkIdx = Math.min(...neckCandidates.filter(x => x.val >= neckline * 0.96).map(x => x.idx));
+    const patternSlice = candles.slice(firstNkIdx);
+    if (patternSlice.length < 5) return null;
+
+    let mainLow = Infinity, mainLowRelIdx = 0;
+    patternSlice.forEach((c, idx) => {
+        if (c.low < mainLow) { mainLow = c.low; mainLowRelIdx = idx; }
+    });
+    if (mainLow >= neckline * 0.98) return null;
+
+    const depthMain = neckline - mainLow;
+    const rightSide = patternSlice.slice(mainLowRelIdx);
+    const rightTrim = rightSide.length > 4 ? rightSide.slice(0, -2) : rightSide;
+
+    let subLow = mainLow;
+    if (rightTrim.length >= 4) {
+        const subPivots = [];
+        for (let j = 1; j < rightTrim.length - 1; j++) {
+            const win = rightTrim.slice(Math.max(0, j - 2), Math.min(rightTrim.length, j + 3));
+            const minWin = Math.min(...win.map(x => x.low));
+            if (rightTrim[j].low === minWin && rightTrim[j].low > mainLow && rightTrim[j].low < neckline) {
+                subPivots.push(rightTrim[j].low);
+            }
+        }
+        if (subPivots.length > 0) subLow = Math.min(...subPivots);
+        else {
+            const midMin = Math.min(...rightTrim.map(x => x.low));
+            if (midMin > mainLow && midMin < neckline) subLow = midMin;
+        }
+    }
+
+    const depthSub = subLow > mainLow ? (neckline - subLow) : (depthMain * 0.55);
+    let targets = [
+        neckline + depthSub,
+        Math.max(neckline + depthMain, neckline + depthSub + depthMain * 0.25),
+        neckline + depthMain * 1.382
+    ];
+
+    if (targets[0] <= price) {
+        const shift = (price - targets[0]) + (depthMain * 0.15);
+        targets = targets.map(x => x + shift);
+    }
+    return targets;
+}
+
 function calculateZonesAndPlan(candles) {
     if (!candles || candles.length < 8) return null;
     const price = candles[candles.length - 1].close;
@@ -471,11 +541,16 @@ function calculateZonesAndPlan(candles) {
             supply[2] ? supply[2].mid : supply[0].mid + atr * 3.0
         ];
     } else {
-        const histHigh = Math.max(...candles.slice(0, -1).map(c => c.high));
-        const histLow = Math.min(...candles.map(c => c.low));
-        const depth = Math.max(histHigh - histLow, atr * 2);
-        const base = Math.max(price, histHigh);
-        targets = [base + depth * 0.5, base + depth * 1.0, base + depth * 1.382];
+        const measured = calcBreakoutMeasuredTargets(candles, price);
+        if (measured) {
+            targets = measured;
+        } else {
+            const histHigh = Math.max(...candles.slice(0, -1).map(c => c.high));
+            const histLow = Math.min(...candles.map(c => c.low));
+            const depth = Math.max(histHigh - histLow, atr * 2);
+            const base = Math.max(price, histHigh);
+            targets = [base + depth * 0.5, base + depth * 1.0, base + depth * 1.382];
+        }
     }
 
     const sl1 = Math.max((demand[0] ? demand[0].low : price - atr) - atr * 0.15, price * 0.85);
@@ -598,10 +673,15 @@ function detectPatterns(candles, tfLabel = 'يومي') {
             }
         } else if (pat.seq === 'PTPT') {
             const [p1, t1, p2, t2] = sub.map(x => x.price);
-            if (pat.id === 'asc_triangle' && Math.abs(p1 - p2) / p1 <= 0.035 && t2 > t1) {
-                entry = Math.max(p1, p2); target = entry + (entry - t1); stop = t2;
-            } else if (pat.id === 'cup_handle' && Math.abs(p1 - p2) / p1 <= 0.045 && (Math.max(p1, p2) - t1) / Math.max(p1, p2) >= 0.05 && t2 > t1) {
-                entry = Math.max(p1, p2); target = entry + (entry - t1); stop = t2;
+            if (pat.id === 'cup_handle' || pat.id === 'asc_triangle') {
+                const top = Math.max(p1, p2);
+                const depthRatio = (top - t1) / top;
+                if (Math.abs(p1 - p2) / p1 <= 0.04 && t2 > t1 && depthRatio >= 0.03) {
+                    const isCup = depthRatio >= 0.12;
+                    if ((pat.id === 'cup_handle' && isCup) || (pat.id === 'asc_triangle' && !isCup)) {
+                        entry = top; target = entry + (entry - t1); stop = t2;
+                    }
+                }
             } else if (pat.id === 'falling_wedge' && p2 < p1 && t2 < t1 && (p1 - p2) > (t1 - t2)) {
                 entry = closeNow; target = closeNow + (p1 - t1); stop = t2;
             } else if (pat.id === 'bull_flag' && p2 < p1 && t2 > t1 && (p1 - t2) / (p1 - t1) <= 0.48) {
@@ -827,13 +907,33 @@ async function runAnalysis(preset = null, silent = false) {
 
         const panel = document.getElementById('riskPanel');
         if (dailyPlan) {
+            const isBearPat = primaryPat && primaryPat.dir === 'bearish';
+            const isBullPat = primaryPat && primaryPat.dir === 'bullish' && primaryPat.target > last * 1.005;
+
+            let upTargets = [...dailyPlan.targets];
+            if (isBullPat) upTargets.push(primaryPat.target);
+
+            upTargets = upTargets
+                .filter(v => v > last * 1.002)
+                .sort((a, b) => a - b)
+                .reduce((acc, val) => {
+                    if (!acc.length || (val - acc[acc.length - 1]) / acc[acc.length - 1] > 0.015) {
+                        acc.push(val);
+                    }
+                    return acc;
+                }, []);
+
+            const t1Val = upTargets[0] || dailyPlan.targets[0];
+            const t2Val = upTargets[1] || (t1Val + dailyPlan.atr * 1.5);
+
             panel.style.display = 'grid';
             panel.innerHTML = `
                 <div class="risk-item"><span>السعر الحالي</span><strong style="color:#fff">${fmtPrice(last)} ${info.currency}</strong></div>
-                <div class="risk-item"><span>النموذج على الشارت</span><strong style="color:${primaryPat && primaryPat.dir === 'bearish' ? '#ef4444' : '#10b981'}">${primaryPat ? primaryPat.name_ar : 'تجميع / عرضي'}</strong></div>
+                <div class="risk-item"><span>النموذج على الشارت</span><strong style="color:${isBearPat ? '#ef4444' : '#10b981'}">${primaryPat ? primaryPat.name_ar : 'تجميع / عرضي'}</strong></div>
                 <div class="risk-item"><span>الدخول / الدعم (Demand)</span><strong style="color:#10b981">${fmtPrice(dailyPlan.sup1)} ${info.currency}</strong></div>
-                <div class="risk-item"><span>الهدف الأول (T1)</span><strong style="color:#0ea5e9">${fmtPrice(primaryPat ? primaryPat.target : dailyPlan.targets[0])} ${info.currency}</strong></div>
-                <div class="risk-item"><span>الهدف الثاني (T2)</span><strong style="color:#10b981">${fmtPrice(dailyPlan.targets[1])} ${info.currency}</strong></div>
+                <div class="risk-item"><span>الهدف الأول (T1)</span><strong style="color:#0ea5e9">${fmtPrice(t1Val)} ${info.currency}</strong></div>
+                <div class="risk-item"><span>الهدف الثاني (T2)</span><strong style="color:#10b981">${fmtPrice(t2Val)} ${info.currency}</strong></div>
+                ${isBearPat ? `<div class="risk-item"><span>هدف النموذج الهابط</span><strong style="color:#ef4444">${fmtPrice(primaryPat.target)} ${info.currency}</strong></div>` : ''}
                 <div class="risk-item"><span>وقف الخسارة (SL1)</span><strong style="color:#f59e0b">${fmtPrice(dailyPlan.sl1)} ${info.currency}</strong></div>
                 <div class="risk-item"><span>وقف الخسارة (SL2)</span><strong style="color:#ef4444">${fmtPrice(dailyPlan.sl2)} ${info.currency}</strong></div>
             `;
